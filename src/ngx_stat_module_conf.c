@@ -20,7 +20,6 @@ ngx_stat_create_main_conf(ngx_conf_t *cf)
 
     amcf->enable = NGX_CONF_UNSET;
     amcf->interval = NGX_CONF_UNSET;
-    amcf->perturb = NGX_CONF_UNSET;
 
     return amcf;
 }
@@ -33,7 +32,6 @@ ngx_stat_init_main_conf(ngx_conf_t *cf, void *conf)
 
     if (amcf->enable == NGX_CONF_UNSET) { amcf->enable = 0; }
     if (amcf->interval == NGX_CONF_UNSET) { amcf->interval = 60; }
-    if (amcf->perturb == NGX_CONF_UNSET) { amcf->perturb = 0; }
 
     return NGX_CONF_OK;
 }

@@ -17,7 +17,6 @@ typedef struct {
     ngx_flag_t      enable;
     ngx_log_t      *log;
     time_t          interval;
-    ngx_flag_t      perturb;
 
     ngx_stat_period_t   *current;
     ngx_stat_period_t   *previous;

@@ -140,16 +140,6 @@ stat_interval
 
 Specifies the reporting interval.  Defaults to 60 seconds.
 
-stat_perturb
-------------------------
-**syntax:** *stat_perturb on | off*
-
-**default:** *stat_perturb off*
-
-**context:** *http, stream*
-
-Randomly staggers the reporting interval by 20% from the usual time.
-
 # Usage
 
 This module can be configured to writes metrics to local file, remote log server or local syslog device.

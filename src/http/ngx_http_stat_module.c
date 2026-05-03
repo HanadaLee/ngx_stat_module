@@ -10,7 +10,7 @@
 
 
 static char entry_n[] = "requests";
-static u_char *ngx_http_stat_title = (u_char *)"ngx_stat";
+static u_char *ngx_http_stat_title = (u_char *) "ngx_stat";
 
 static ngx_int_t ngx_http_stat_init(ngx_conf_t *cf);
 
@@ -39,13 +39,6 @@ static ngx_command_t  ngx_http_stat_commands[] = {
       ngx_conf_set_sec_slot,
       NGX_HTTP_MAIN_CONF_OFFSET,
       offsetof(ngx_http_stat_main_conf_t, interval),
-      NULL},
-
-    { ngx_string("stat_perturb"),
-      NGX_HTTP_MAIN_CONF|NGX_CONF_TAKE1,
-      ngx_conf_set_flag_slot,
-      NGX_HTTP_MAIN_CONF_OFFSET,
-      offsetof(ngx_http_stat_main_conf_t, perturb),
       NULL},
 
     { ngx_string("stat_log"),
@@ -125,7 +118,6 @@ ngx_http_stat_process_init(ngx_cycle_t *cycle)
 {
     ngx_http_stat_main_conf_t   *amcf;
     ngx_event_t                 *ev;
-    time_t                       perturb_factor = 1000;
 
     amcf = ngx_http_cycle_get_module_main_conf(cycle, ngx_http_stat_module);
     if (!amcf->enable) {
@@ -155,12 +147,7 @@ ngx_http_stat_process_init(ngx_cycle_t *cycle)
     ev->handler = worker_process_alarm_handler;
     ev->cancelable = 1;
 
-    if (amcf->perturb) {
-        srand(ngx_getpid() * ngx_max_module + ngx_http_stat_module.ctx_index);
-        perturb_factor = (1000 - rand() % 200);
-    }
-
-    ngx_add_timer(ev, amcf->interval * perturb_factor);
+    ngx_add_timer(ev, amcf->interval * 1000);
 
     return NGX_OK;
 }
