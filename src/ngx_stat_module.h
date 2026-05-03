@@ -28,21 +28,23 @@ typedef struct {
     ngx_int_t       index;
 } ngx_stat_loc_conf_t;
 
-void * ngx_stat_create_main_conf(ngx_conf_t *cf);
-char * ngx_stat_init_main_conf(ngx_conf_t *cf, void *conf);
-void * ngx_stat_create_loc_conf(ngx_conf_t *cf);
-char * ngx_stat_merge_loc_conf(ngx_conf_t *cf, void *parent, void *child);
+void *ngx_stat_create_main_conf(ngx_conf_t *cf);
+char *ngx_stat_init_main_conf(ngx_conf_t *cf, void *conf);
+void *ngx_stat_create_loc_conf(ngx_conf_t *cf);
+char *ngx_stat_merge_loc_conf(ngx_conf_t *cf, void *parent, void *child);
 
-char * ngx_stat_set_log(ngx_conf_t *cf, ngx_command_t *cmd, void *conf);
+char *ngx_stat_set_log(ngx_conf_t *cf, ngx_command_t *cmd, void *conf);
 
-typedef ngx_int_t (*ngx_get_variable_index_pt) (ngx_conf_t *cf, ngx_str_t *name);
-char * ngx_stat_set_stat_id(ngx_conf_t *cf, ngx_command_t *cmd, void *conf,
+typedef ngx_int_t (*ngx_get_variable_index_pt) (ngx_conf_t *cf,
+    ngx_str_t *name);
+char *ngx_stat_set_stat_id(ngx_conf_t *cf, ngx_command_t *cmd, void *conf,
     ngx_get_variable_index_pt get_variable_index);
 
 
 typedef ngx_stat_loc_conf_t *(*ngx_get_loc_conf_pt) (void *entry);
-typedef ngx_variable_value_t *(*ngx_get_indexed_variable_pt) (void *entry, ngx_uint_t index);
-ngx_str_t * ngx_stat_get_stat_id(void *entry, ngx_get_loc_conf_pt get_loc_conf,
+typedef ngx_variable_value_t *(*ngx_get_indexed_variable_pt) (void *entry,
+    ngx_uint_t index);
+ngx_str_t *ngx_stat_get_stat_id(void *entry, ngx_get_loc_conf_pt get_loc_conf,
     ngx_get_indexed_variable_pt get_indexed_variable);
 
 

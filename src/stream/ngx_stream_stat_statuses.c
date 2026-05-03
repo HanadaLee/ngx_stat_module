@@ -18,4 +18,5 @@ ngx_uint_t ngx_stream_statuses[] = {
     NGX_STREAM_SERVICE_UNAVAILABLE
 };
 
-ngx_uint_t ngx_stream_statuses_len = sizeof(ngx_stream_statuses)/sizeof(ngx_stream_statuses[0]);
+ngx_uint_t ngx_stream_statuses_len =
+    sizeof(ngx_stream_statuses) / sizeof(ngx_stream_statuses[0]);

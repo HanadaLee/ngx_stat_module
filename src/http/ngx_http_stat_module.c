@@ -19,7 +19,8 @@ static void ngx_http_stat_process_exit(ngx_cycle_t *cycle);
 
 static void worker_process_alarm_handler(ngx_event_t *ev);
 
-static char *ngx_http_stat_set_stat_id(ngx_conf_t *cf, ngx_command_t *cmd, void *conf);
+static char *ngx_http_stat_set_stat_id(ngx_conf_t *cf, ngx_command_t *cmd,
+    void *conf);
 
 static ngx_int_t ngx_http_stat_request_handler(ngx_http_request_t *r);
 static ngx_str_t *ngx_http_stat_get_stat_id(ngx_http_request_t *r);
@@ -67,29 +68,29 @@ static ngx_command_t  ngx_http_stat_commands[] = {
 
 
 static ngx_http_module_t  ngx_http_stat_ctx = {
-    NULL,                                   /* preconfiguration */
-    ngx_http_stat_init,               /* postconfiguration */
-    ngx_stat_create_main_conf,/* create main configuration */
-    ngx_stat_init_main_conf,  /* init main configuration */
-    NULL,                                   /* create server configuration */
-    NULL,                                   /* merge server configuration */
-    ngx_stat_create_loc_conf, /* create location configuration */
-    ngx_stat_merge_loc_conf   /* merge location configuration */
+    NULL,                          /* preconfiguration */
+    ngx_http_stat_init,            /* postconfiguration */
+    ngx_stat_create_main_conf,     /* create main configuration */
+    ngx_stat_init_main_conf,       /* init main configuration */
+    NULL,                          /* create server configuration */
+    NULL,                          /* merge server configuration */
+    ngx_stat_create_loc_conf,      /* create location configuration */
+    ngx_stat_merge_loc_conf        /* merge location configuration */
 };
 
 
 ngx_module_t ngx_http_stat_module = {
     NGX_MODULE_V1,
-    &ngx_http_stat_ctx,               /* module context */
-    ngx_http_stat_commands,           /* module directives */
-    NGX_HTTP_MODULE,                        /* module type */
-    NULL,                                   /* init master */
-    NULL,                                   /* init module */
-    ngx_http_stat_process_init,       /* init process */
-    NULL,                                   /* init thread */
-    NULL,                                   /* exit thread */
-    ngx_http_stat_process_exit,       /* exit process */
-    NULL,                                   /* exit master */
+    &ngx_http_stat_ctx,             /* module context */
+    ngx_http_stat_commands,         /* module directives */
+    NGX_HTTP_MODULE,                /* module type */
+    NULL,                           /* init master */
+    NULL,                           /* init module */
+    ngx_http_stat_process_init,     /* init process */
+    NULL,                           /* init thread */
+    NULL,                           /* exit thread */
+    ngx_http_stat_process_exit,     /* exit process */
+    NULL,                           /* exit master */
     NGX_MODULE_V1_PADDING
 };
 
@@ -97,8 +98,8 @@ ngx_module_t ngx_http_stat_module = {
 static ngx_int_t
 ngx_http_stat_init(ngx_conf_t *cf)
 {
-    ngx_http_handler_pt               *h;
-    ngx_http_core_main_conf_t         *cmcf;
+    ngx_http_handler_pt         *h;
+    ngx_http_core_main_conf_t   *cmcf;
     ngx_http_stat_main_conf_t   *amcf;
 
     amcf = ngx_http_conf_get_module_main_conf(cf, ngx_http_stat_module);
@@ -123,8 +124,8 @@ static ngx_int_t
 ngx_http_stat_process_init(ngx_cycle_t *cycle)
 {
     ngx_http_stat_main_conf_t   *amcf;
-    ngx_event_t                       *ev;
-    time_t                             perturb_factor = 1000;
+    ngx_event_t                 *ev;
+    time_t                       perturb_factor = 1000;
 
     amcf = ngx_http_cycle_get_module_main_conf(cycle, ngx_http_stat_module);
     if (!amcf->enable) {
@@ -132,7 +133,8 @@ ngx_http_stat_process_init(ngx_cycle_t *cycle)
     }
 
     if (amcf->log != NULL) {
-        ngx_log_error(NGXTA_LOG_LEVEL, amcf->log, 0, "pid:%i|start http traffic stat", ngx_getpid());
+        ngx_log_error(NGXTA_LOG_LEVEL, amcf->log, 0,
+                      "pid:%i|start http traffic stat", ngx_getpid());
     } else {
         openlog((char *)ngx_http_stat_title, LOG_NDELAY, LOG_SYSLOG);
         syslog(LOG_INFO, "pid:%i|start http traffic stat", ngx_getpid());
@@ -144,8 +146,9 @@ ngx_http_stat_process_init(ngx_cycle_t *cycle)
     }
 
     ev = ngx_pcalloc(cycle->pool, sizeof(ngx_event_t));
-    if (ev == NULL)
+    if (ev == NULL) {
         return NGX_ERROR;
+    }
 
     ev->data = NULL;
     ev->log = cycle->log;
@@ -176,44 +179,50 @@ ngx_http_stat_process_exit(ngx_cycle_t *cycle)
     worker_process_alarm_handler(NULL);
 
     if (amcf->log != NULL) {
-        ngx_log_error(NGXTA_LOG_LEVEL, amcf->log, 0, "pid:%i|stop http traffic stat", ngx_getpid());
+        ngx_log_error(NGXTA_LOG_LEVEL, amcf->log, 0,
+                      "pid:%i|stop http traffic stat", ngx_getpid());
     } else {
         syslog(LOG_INFO, "pid:%i|stop http traffic stat", ngx_getpid());
     }
 }
 
+
 static ngx_int_t
 worker_process_export_metrics(void *val, void *para1, void *para2)
 {
     ngx_http_stat_main_conf_t   *amcf;
-    ngx_int_t                          rc;
+    ngx_int_t                    rc;
 
-    amcf = ngx_http_cycle_get_module_main_conf(ngx_cycle, ngx_http_stat_module);
+    amcf = ngx_http_cycle_get_module_main_conf(ngx_cycle,
+                                                ngx_http_stat_module);
 
     rc = ngx_stat_log_metrics(val, para1, para2,
-                                            amcf->log, entry_n,
-                                            ngx_http_statuses,
-                                            ngx_http_statuses_len );
+                              amcf->log, entry_n,
+                              ngx_http_statuses,
+                              ngx_http_statuses_len);
     if (rc == NGX_OK) { return NGX_DONE; }  /* NGX_DONE -> destroy node */
 
     return rc;
 }
+
 
 static void
 worker_process_alarm_handler(ngx_event_t *ev)
 {
     ngx_http_stat_main_conf_t   *amcf;
 
-    amcf = ngx_http_cycle_get_module_main_conf(ngx_cycle, ngx_http_stat_module);
+    amcf = ngx_http_cycle_get_module_main_conf(ngx_cycle,
+                                                ngx_http_stat_module);
 
     ngx_stat_period_rotate(amcf);
     ngx_stat_period_rbtree_iterate(amcf->previous,
-                              worker_process_export_metrics,
-                              amcf->previous->created_at,
-                              amcf->previous->updated_at );
+                                   worker_process_export_metrics,
+                                   amcf->previous->created_at,
+                                   amcf->previous->updated_at);
 
-    if (ngx_exiting || ev == NULL)
+    if (ngx_exiting || ev == NULL) {
         return;
+    }
 
     ngx_add_timer(ev, (ngx_msec_t)amcf->interval * 1000);
 }
@@ -229,8 +238,8 @@ ngx_http_stat_set_stat_id(ngx_conf_t *cf, ngx_command_t *cmd, void *conf)
 static ngx_int_t
 ngx_http_stat_request_handler(ngx_http_request_t *r)
 {
-    ngx_str_t                          *stat_id;
-    ngx_stat_metrics_t   *metrics;
+    ngx_str_t                    *stat_id;
+    ngx_stat_metrics_t           *metrics;
     ngx_http_stat_main_conf_t    *amcf;
 
     ngx_uint_t                   status, i;
@@ -246,7 +255,8 @@ ngx_http_stat_request_handler(ngx_http_request_t *r)
     metrics = ngx_stat_period_fetch_metrics(amcf->current, stat_id, amcf->log);
     if (metrics == NULL) { return NGX_ERROR; }
 
-    if (ngx_stat_metrics_init(metrics, ngx_http_statuses_len, amcf->log) == NGX_ERROR)
+    if (ngx_stat_metrics_init(metrics, ngx_http_statuses_len,
+                              amcf->log) == NGX_ERROR)
         return NGX_ERROR;
 
     amcf->current->updated_at = ngx_timeofday();
@@ -263,9 +273,11 @@ ngx_http_stat_request_handler(ngx_http_request_t *r)
         status = NGX_HTTP_STATUS_UNSET;
     }
 
-    metrics->nr_status[ngx_status_bsearch(status, ngx_http_statuses, ngx_http_statuses_len)] += 1;
+    metrics->nr_status[ngx_status_bsearch(status, ngx_http_statuses,
+                                          ngx_http_statuses_len)] += 1;
 
-    ms = (ngx_msec_int_t)((tp->sec - r->start_sec) * 1000 + (tp->msec - r->start_msec));
+    ms = (ngx_msec_int_t)((tp->sec - r->start_sec) * 1000
+                          + (tp->msec - r->start_msec));
     ms = ngx_max(ms, 0);
 
     metrics->total_latency_ms += ms;
@@ -290,11 +302,14 @@ ngx_http_stat_request_handler(ngx_http_request_t *r)
     return NGX_DECLINED;
 }
 
+
 static ngx_http_stat_loc_conf_t *
 ngx_http_stat_get_loc_conf(void *entry)
 {
-    return ngx_http_get_module_loc_conf((ngx_http_request_t *)entry, ngx_http_stat_module);
+    return ngx_http_get_module_loc_conf((ngx_http_request_t *)entry,
+                                        ngx_http_stat_module);
 }
+
 
 static ngx_http_variable_value_t *
 ngx_http_stat_get_indexed_variable(void *entry, ngx_uint_t index)
@@ -302,8 +317,10 @@ ngx_http_stat_get_indexed_variable(void *entry, ngx_uint_t index)
     return ngx_http_get_indexed_variable((ngx_http_request_t *)entry, index);
 }
 
+
 static ngx_str_t *
 ngx_http_stat_get_stat_id(ngx_http_request_t *r)
 {
-    return ngx_stat_get_stat_id(r, ngx_http_stat_get_loc_conf, ngx_http_stat_get_indexed_variable);
+    return ngx_stat_get_stat_id(r, ngx_http_stat_get_loc_conf,
+                                ngx_http_stat_get_indexed_variable);
 }

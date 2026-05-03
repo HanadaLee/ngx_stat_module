@@ -19,7 +19,7 @@ typedef ngx_stat_loc_conf_t     ngx_http_stat_loc_conf_t;
 extern ngx_module_t ngx_http_stat_module;
 
 
-// Status Code. Default 0
+/* Status Code. Default 0 */
 #define NGX_HTTP_STATUS_UNSET    0
 #define NGX_HTTP_MAX_STATUS      NGX_HTTP_INSUFFICIENT_STORAGE
 

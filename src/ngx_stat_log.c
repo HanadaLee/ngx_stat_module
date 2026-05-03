@@ -10,11 +10,12 @@
 
 ngx_int_t
 ngx_stat_log_metrics(void *val, void *para1, void *para2,
-    ngx_log_t *log, char entry_n[], ngx_uint_t statuses[], ngx_uint_t statuses_len)
+    ngx_log_t *log, char entry_n[], ngx_uint_t statuses[],
+    ngx_uint_t statuses_len)
 {
     ngx_stat_metrics_t   *metrics = (ngx_stat_metrics_t *)val;
-    ngx_time_t                         *created_at = para1;
-    ngx_time_t                         *updated_at = para2;
+    ngx_time_t           *created_at = para1;
+    ngx_time_t           *updated_at = para2;
 
     ngx_str_t     stat_msg;
     u_char        msg_buf[NGX_MAX_ERROR_STR];
@@ -26,16 +27,17 @@ ngx_stat_log_metrics(void *val, void *para1, void *para2,
     }
 
     if (metrics->name.len > 255) {
-        // Possible buffer overrun. Do not log it.
+        /* Possible buffer overrun. Do not log it. */
         return NGX_OK;
     }
 
-    // Output message buffer
+    /* Output message buffer */
     p = msg_buf;
     last = msg_buf + NGX_MAX_ERROR_STR;
 
     p = ngx_slprintf(p, last,
-        "pid:%i|from:%i|to:%i|stat_id:%V|%s:%ui|bytes_in:%ui|bytes_out:%ui|latency_ms:%ui|upstream_latency_ms:%ui",
+        "pid:%i|from:%i|to:%i|stat_id:%V|%s:%ui|bytes_in:%ui"
+        "|bytes_out:%ui|latency_ms:%ui|upstream_latency_ms:%ui",
         ngx_getpid(),
         created_at->sec, updated_at->sec,
         &metrics->name, entry_n,
@@ -46,11 +48,12 @@ ngx_stat_log_metrics(void *val, void *para1, void *para2,
     );
 
     for (i = 0; i < statuses_len; i++) {
-        if (metrics->nr_status[i] == 0)
+        if (metrics->nr_status[i] == 0) {
             continue;
+        }
 
         p = ngx_slprintf(p, last, "|%i:%i",
-                    statuses[i], metrics->nr_status[i] );
+                         statuses[i], metrics->nr_status[i]);
     }
 
     if (p > last - NGX_LINEFEED_SIZE) {

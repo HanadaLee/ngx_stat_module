@@ -55,4 +55,5 @@ ngx_uint_t ngx_http_statuses[] = {
     NGX_HTTP_INSUFFICIENT_STORAGE
 };
 
-ngx_uint_t ngx_http_statuses_len = sizeof(ngx_http_statuses)/sizeof(ngx_http_statuses[0]);
+ngx_uint_t ngx_http_statuses_len =
+    sizeof(ngx_http_statuses) / sizeof(ngx_http_statuses[0]);

@@ -19,7 +19,7 @@ typedef ngx_stat_loc_conf_t     ngx_stream_stat_loc_conf_t;
 extern ngx_module_t ngx_stream_stat_module;
 
 
-// Status Code. Default 0
+/* Status Code. Default 0 */
 #define NGX_STREAM_STATUS_UNSET    0
 #define NGX_STREAM_MAX_STATUS      NGX_STREAM_SERVICE_UNAVAILABLE
 
