@@ -93,12 +93,6 @@ ngx_http_stat_init(ngx_conf_t *cf)
 {
     ngx_http_handler_pt         *h;
     ngx_http_core_main_conf_t   *cmcf;
-    ngx_http_stat_main_conf_t   *amcf;
-
-    amcf = ngx_http_conf_get_module_main_conf(cf, ngx_http_stat_module);
-    if (!amcf->enable) {
-        return NGX_OK;
-    }
 
     cmcf = ngx_http_conf_get_module_main_conf(cf, ngx_http_core_module);
 
@@ -120,9 +114,6 @@ ngx_http_stat_process_init(ngx_cycle_t *cycle)
     ngx_event_t                 *ev;
 
     amcf = ngx_http_cycle_get_module_main_conf(cycle, ngx_http_stat_module);
-    if (!amcf->enable) {
-        return NGX_OK;
-    }
 
     if (amcf->log != NULL) {
         ngx_log_error(NGXTA_LOG_LEVEL, amcf->log, 0,
@@ -159,9 +150,6 @@ ngx_http_stat_process_exit(ngx_cycle_t *cycle)
     ngx_http_stat_main_conf_t   *amcf;
 
     amcf = ngx_http_cycle_get_module_main_conf(cycle, ngx_http_stat_module);
-    if (!amcf->enable) {
-        return;
-    }
 
     worker_process_alarm_handler(NULL);
 
