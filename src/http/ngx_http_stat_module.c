@@ -136,7 +136,7 @@ ngx_http_stat_process_init(ngx_cycle_t *cycle)
         ngx_log_error(NGXTA_LOG_LEVEL, amcf->log, 0,
                       "pid:%i|start http traffic stat", ngx_getpid());
     } else {
-        openlog((char *)ngx_http_stat_title, LOG_NDELAY, LOG_SYSLOG);
+        openlog((char *) ngx_http_stat_title, LOG_NDELAY, LOG_SYSLOG);
         syslog(LOG_INFO, "pid:%i|start http traffic stat", ngx_getpid());
     }
 
@@ -224,7 +224,7 @@ worker_process_alarm_handler(ngx_event_t *ev)
         return;
     }
 
-    ngx_add_timer(ev, (ngx_msec_t)amcf->interval * 1000);
+    ngx_add_timer(ev, (ngx_msec_t) amcf->interval * 1000);
 }
 
 
@@ -306,7 +306,7 @@ ngx_http_stat_request_handler(ngx_http_request_t *r)
 static ngx_http_stat_loc_conf_t *
 ngx_http_stat_get_loc_conf(void *entry)
 {
-    return ngx_http_get_module_loc_conf((ngx_http_request_t *)entry,
+    return ngx_http_get_module_loc_conf((ngx_http_request_t *) entry,
                                         ngx_http_stat_module);
 }
 
@@ -314,7 +314,7 @@ ngx_http_stat_get_loc_conf(void *entry)
 static ngx_http_variable_value_t *
 ngx_http_stat_get_indexed_variable(void *entry, ngx_uint_t index)
 {
-    return ngx_http_get_indexed_variable((ngx_http_request_t *)entry, index);
+    return ngx_http_get_indexed_variable((ngx_http_request_t *) entry, index);
 }
 
 

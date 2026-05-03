@@ -13,7 +13,7 @@ ngx_stat_log_metrics(void *val, void *para1, void *para2,
     ngx_log_t *log, char entry_n[], ngx_uint_t statuses[],
     ngx_uint_t statuses_len)
 {
-    ngx_stat_metrics_t   *metrics = (ngx_stat_metrics_t *)val;
+    ngx_stat_metrics_t   *metrics = (ngx_stat_metrics_t *) val;
     ngx_time_t           *created_at = para1;
     ngx_time_t           *updated_at = para2;
 

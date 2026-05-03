@@ -134,7 +134,7 @@ ngx_stream_stat_process_init(ngx_cycle_t *cycle)
         ngx_log_error(NGXTA_LOG_LEVEL, amcf->log, 0,
                       "pid:%i|start stream traffic stat", ngx_getpid());
     } else {
-        openlog((char *)ngx_stream_stat_title, LOG_NDELAY, LOG_SYSLOG);
+        openlog((char *) ngx_stream_stat_title, LOG_NDELAY, LOG_SYSLOG);
         syslog(LOG_INFO, "pid:%i|start stream traffic stat", ngx_getpid());
     }
 
@@ -224,7 +224,7 @@ worker_process_alarm_handler(ngx_event_t *ev)
         return;
     }
 
-    ngx_add_timer(ev, (ngx_msec_t)amcf->interval * 1000);
+    ngx_add_timer(ev, (ngx_msec_t) amcf->interval * 1000);
 }
 
 
@@ -299,7 +299,7 @@ ngx_stream_stat_session_handler(ngx_stream_session_t *s)
 static ngx_stream_stat_loc_conf_t *
 ngx_stream_stat_get_srv_conf(void *entry)
 {
-    return ngx_stream_get_module_srv_conf((ngx_stream_session_t *)entry,
+    return ngx_stream_get_module_srv_conf((ngx_stream_session_t *) entry,
                                           ngx_stream_stat_module);
 }
 
@@ -307,7 +307,7 @@ ngx_stream_stat_get_srv_conf(void *entry)
 static ngx_stream_variable_value_t *
 ngx_stream_stat_get_indexed_variable(void *entry, ngx_uint_t index)
 {
-    return ngx_stream_get_indexed_variable((ngx_stream_session_t *)entry,
+    return ngx_stream_get_indexed_variable((ngx_stream_session_t *) entry,
                                             index);
 }
 
