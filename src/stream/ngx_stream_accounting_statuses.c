@@ -4,7 +4,7 @@
  */
 
 
-#include "ngx_stream_accounting_module.h"
+#include "ngx_stream_stat_module.h"
 
 
 ngx_uint_t ngx_stream_statuses[] = {

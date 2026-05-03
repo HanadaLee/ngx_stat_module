@@ -1,8 +1,8 @@
 {
   "__inputs": [
     {
-      "name": "accounting_es",
-      "label": "accounting_es",
+      "name": "stat_es",
+      "label": "stat_es",
       "description": "",
       "type": "datasource",
       "pluginId": "elasticsearch",
@@ -74,7 +74,7 @@
       "bars": false,
       "dashLength": 10,
       "dashes": false,
-      "datasource": "accounting_es",
+      "datasource": "stat_es",
       "decimals": null,
       "fill": 0,
       "gridPos": {
@@ -226,7 +226,7 @@
       "bars": false,
       "dashLength": 10,
       "dashes": false,
-      "datasource": "accounting_es",
+      "datasource": "stat_es",
       "decimals": null,
       "fill": 0,
       "gridPos": {
@@ -363,7 +363,7 @@
         "rgba(237, 129, 40, 0.89)",
         "#d44a3a"
       ],
-      "datasource": "accounting_es",
+      "datasource": "stat_es",
       "decimals": null,
       "format": "none",
       "gauge": {
@@ -469,7 +469,7 @@
         "rgba(237, 129, 40, 0.89)",
         "#d44a3a"
       ],
-      "datasource": "accounting_es",
+      "datasource": "stat_es",
       "decimals": null,
       "format": "bytes",
       "gauge": {
@@ -578,7 +578,7 @@
         "rgba(237, 129, 40, 0.89)",
         "#d44a3a"
       ],
-      "datasource": "accounting_es",
+      "datasource": "stat_es",
       "decimals": null,
       "format": "bytes",
       "gauge": {
@@ -689,8 +689,8 @@
       },
       "id": 31,
       "panels": [],
-      "repeat": "accounting_id",
-      "title": "Channel Details - [[accounting_id]]",
+      "repeat": "stat_id",
+      "title": "Channel Details - [[stat_id]]",
       "type": "row"
     },
     {
@@ -698,7 +698,7 @@
       "bars": false,
       "dashLength": 10,
       "dashes": false,
-      "datasource": "accounting_es",
+      "datasource": "stat_es",
       "fill": 0,
       "gridPos": {
         "h": 6,
@@ -815,7 +815,7 @@
               "type": "sum"
             }
           ],
-          "query": "accounting_id: [[accounting_id]]",
+          "query": "stat_id: [[stat_id]]",
           "refId": "A",
           "timeField": "@timestamp"
         }
@@ -823,7 +823,7 @@
       "thresholds": [],
       "timeFrom": null,
       "timeShift": null,
-      "title": "Channel: [[accounting_id]]",
+      "title": "Channel: [[stat_id]]",
       "tooltip": {
         "shared": true,
         "sort": 0,
@@ -865,7 +865,7 @@
       "bars": false,
       "dashLength": 10,
       "dashes": false,
-      "datasource": "accounting_es",
+      "datasource": "stat_es",
       "fill": 1,
       "gridPos": {
         "h": 6,
@@ -975,7 +975,7 @@
               "type": "sum"
             }
           ],
-          "query": "accounting_id: [[accounting_id]]",
+          "query": "stat_id: [[stat_id]]",
           "refId": "A",
           "timeField": "@timestamp"
         }
@@ -983,7 +983,7 @@
       "thresholds": [],
       "timeFrom": null,
       "timeShift": null,
-      "title": "Status:  [[accounting_id]]",
+      "title": "Status:  [[stat_id]]",
       "tooltip": {
         "shared": true,
         "sort": 0,
@@ -1029,7 +1029,7 @@
         "rgba(237, 129, 40, 0.89)",
         "#d44a3a"
       ],
-      "datasource": "accounting_es",
+      "datasource": "stat_es",
       "format": "none",
       "gauge": {
         "maxValue": 100,
@@ -1104,7 +1104,7 @@
               "type": "sum"
             }
           ],
-          "query": "accounting_id: [[accounting_id]]",
+          "query": "stat_id: [[stat_id]]",
           "refId": "A",
           "timeField": "@timestamp"
         }
@@ -1132,7 +1132,7 @@
         "rgba(237, 129, 40, 0.89)",
         "#d44a3a"
       ],
-      "datasource": "accounting_es",
+      "datasource": "stat_es",
       "format": "bytes",
       "gauge": {
         "maxValue": 100,
@@ -1207,7 +1207,7 @@
               "type": "sum"
             }
           ],
-          "query": "accounting_id: [[accounting_id]]",
+          "query": "stat_id: [[stat_id]]",
           "refId": "A",
           "timeField": "@timestamp"
         }
@@ -1235,7 +1235,7 @@
         "rgba(237, 129, 40, 0.89)",
         "#d44a3a"
       ],
-      "datasource": "accounting_es",
+      "datasource": "stat_es",
       "format": "bytes",
       "gauge": {
         "maxValue": 100,
@@ -1310,7 +1310,7 @@
               "type": "sum"
             }
           ],
-          "query": "accounting_id: [[accounting_id]]",
+          "query": "stat_id: [[stat_id]]",
           "refId": "A",
           "timeField": "@timestamp"
         }
@@ -1339,7 +1339,7 @@
       {
         "allValue": null,
         "current": {},
-        "datasource": "accounting_es",
+        "datasource": "stat_es",
         "hide": 0,
         "includeAll": true,
         "label": "category",
@@ -1359,14 +1359,14 @@
       {
         "allValue": null,
         "current": {},
-        "datasource": "accounting_es",
+        "datasource": "stat_es",
         "hide": 0,
         "includeAll": true,
         "label": null,
         "multi": true,
-        "name": "accounting_id",
+        "name": "stat_id",
         "options": [],
-        "query": "{\"find\": \"terms\", \"field\": \"accounting_id\", \"query\": \"entry_type:$entry_type\"}",
+        "query": "{\"find\": \"terms\", \"field\": \"stat_id\", \"query\": \"entry_type:$entry_type\"}",
         "refresh": 2,
         "regex": "",
         "sort": 0,
@@ -1379,7 +1379,7 @@
       {
         "allValue": null,
         "current": {},
-        "datasource": "accounting_es",
+        "datasource": "stat_es",
         "hide": 2,
         "includeAll": true,
         "label": null,
@@ -1399,7 +1399,7 @@
       {
         "allValue": null,
         "current": {},
-        "datasource": "accounting_es",
+        "datasource": "stat_es",
         "hide": 2,
         "includeAll": true,
         "label": null,
@@ -1444,7 +1444,7 @@
     ]
   },
   "timezone": "",
-  "title": "Accounting",
+  "title": "stat",
   "uid": "ekEH8Mnmk",
   "version": 1
 }

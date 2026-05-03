@@ -59,7 +59,7 @@ services:
       - elasticsearch
 
   nginx:
-    container_name: nginx_accounting
+    container_name: ngx_stat
     build:
       context: .
       dockerfile: samples/Dockerfile

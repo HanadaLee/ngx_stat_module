@@ -5,18 +5,18 @@
 
 
 #include <syslog.h>
-#include "ngx_traffic_accounting.h"
+#include "ngx_stat.h"
 
 
 ngx_int_t
-ngx_traffic_accounting_log_metrics(void *val, void *para1, void *para2,
+ngx_stat_log_metrics(void *val, void *para1, void *para2,
     ngx_log_t *log, char entry_n[], ngx_uint_t statuses[], ngx_uint_t statuses_len)
 {
-    ngx_traffic_accounting_metrics_t   *metrics = (ngx_traffic_accounting_metrics_t *)val;
+    ngx_stat_metrics_t   *metrics = (ngx_stat_metrics_t *)val;
     ngx_time_t                         *created_at = para1;
     ngx_time_t                         *updated_at = para2;
 
-    ngx_str_t     accounting_msg;
+    ngx_str_t     stat_msg;
     u_char        msg_buf[NGX_MAX_ERROR_STR];
     u_char       *p, *last;
     ngx_uint_t    i;
@@ -35,7 +35,7 @@ ngx_traffic_accounting_log_metrics(void *val, void *para1, void *para2,
     last = msg_buf + NGX_MAX_ERROR_STR;
 
     p = ngx_slprintf(p, last,
-        "pid:%i|from:%i|to:%i|accounting_id:%V|%s:%ui|bytes_in:%ui|bytes_out:%ui|latency_ms:%ui|upstream_latency_ms:%ui",
+        "pid:%i|from:%i|to:%i|stat_id:%V|%s:%ui|bytes_in:%ui|bytes_out:%ui|latency_ms:%ui|upstream_latency_ms:%ui",
         ngx_getpid(),
         created_at->sec, updated_at->sec,
         &metrics->name, entry_n,
@@ -59,11 +59,11 @@ ngx_traffic_accounting_log_metrics(void *val, void *para1, void *para2,
 
     *p++ = '\0';
 
-    accounting_msg.len  = p - msg_buf;
-    accounting_msg.data = msg_buf;
+    stat_msg.len  = p - msg_buf;
+    stat_msg.data = msg_buf;
 
     if (log != NULL) {
-        ngx_log_error(NGXTA_LOG_LEVEL, log, 0, "%V", &accounting_msg);
+        ngx_log_error(NGXTA_LOG_LEVEL, log, 0, "%V", &stat_msg);
     } else {
         syslog(LOG_INFO, "%s", msg_buf);
     }

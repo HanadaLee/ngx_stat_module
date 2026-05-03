@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "index_patterns": ["ngx_accounting-*"],
+  "index_patterns": ["ngx_stat-*"],
   "settings": {
     "index": {
       "refresh_interval": "5s"
@@ -9,7 +9,7 @@
   "mappings": {
     "dynamic_templates": [
       {
-        "accounting_status_fields": {
+        "stat_status_fields": {
           "path_match": "@nr_status.*",
           "mapping": {
             "type": "integer"
@@ -17,7 +17,7 @@
         }
       },
       {
-        "accounting_aggregate_status_fields": {
+        "stat_aggregate_status_fields": {
           "path_match": "@agg_status.*",
           "mapping": {
             "type": "integer"
@@ -38,7 +38,7 @@
       "@to": {
         "type": "date"
       },
-      "accounting_id": {
+      "stat_id": {
         "type": "keyword"
       },
       "entry_type": {

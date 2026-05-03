@@ -4,20 +4,20 @@
  */
 
 
-#include "ngx_traffic_accounting.h"
-#include "ngx_traffic_accounting_module.h"
+#include "ngx_stat.h"
+#include "ngx_stat_module.h"
 
 
 ngx_int_t
-ngx_traffic_accounting_period_create(ngx_traffic_accounting_main_conf_t *amcf)
+ngx_stat_period_create(ngx_stat_main_conf_t *amcf)
 {
-    ngx_traffic_accounting_period_t   *period;
+    ngx_stat_period_t   *period;
 
-    period = ngx_calloc(sizeof(ngx_traffic_accounting_period_t), amcf->log);
+    period = ngx_calloc(sizeof(ngx_stat_period_t), amcf->log);
     if (period == NULL)
         return NGX_ERROR;
 
-    ngx_traffic_accounting_period_init(period);
+    ngx_stat_period_init(period);
 
     period->created_at = ngx_timeofday();
 
@@ -27,11 +27,11 @@ ngx_traffic_accounting_period_create(ngx_traffic_accounting_main_conf_t *amcf)
 }
 
 ngx_int_t
-ngx_traffic_accounting_period_rotate(ngx_traffic_accounting_main_conf_t *amcf)
+ngx_stat_period_rotate(ngx_stat_main_conf_t *amcf)
 {
     ngx_free(amcf->previous);
 
     amcf->previous = amcf->current;
 
-    return ngx_traffic_accounting_period_create(amcf);
+    return ngx_stat_period_create(amcf);
 }

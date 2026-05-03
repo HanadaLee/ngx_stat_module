@@ -4,16 +4,16 @@
  */
 
 
-#include "ngx_traffic_accounting.h"
-#include "ngx_traffic_accounting_module.h"
+#include "ngx_stat.h"
+#include "ngx_stat_module.h"
 
 
 void *
-ngx_traffic_accounting_create_main_conf(ngx_conf_t *cf)
+ngx_stat_create_main_conf(ngx_conf_t *cf)
 {
-    ngx_traffic_accounting_main_conf_t   *amcf;
+    ngx_stat_main_conf_t   *amcf;
 
-    amcf = ngx_pcalloc(cf->pool, sizeof(ngx_traffic_accounting_main_conf_t));
+    amcf = ngx_pcalloc(cf->pool, sizeof(ngx_stat_main_conf_t));
     if (amcf == NULL)
         return NULL;
 
@@ -25,9 +25,9 @@ ngx_traffic_accounting_create_main_conf(ngx_conf_t *cf)
 }
 
 char *
-ngx_traffic_accounting_init_main_conf(ngx_conf_t *cf, void *conf)
+ngx_stat_init_main_conf(ngx_conf_t *cf, void *conf)
 {
-    ngx_traffic_accounting_main_conf_t   *amcf = conf;
+    ngx_stat_main_conf_t   *amcf = conf;
 
     if (amcf->enable   == NGX_CONF_UNSET) { amcf->enable   = 0;  }
     if (amcf->interval == NGX_CONF_UNSET) { amcf->interval = 60; }
@@ -37,11 +37,11 @@ ngx_traffic_accounting_init_main_conf(ngx_conf_t *cf, void *conf)
 }
 
 void *
-ngx_traffic_accounting_create_loc_conf(ngx_conf_t *cf)
+ngx_stat_create_loc_conf(ngx_conf_t *cf)
 {
-    ngx_traffic_accounting_loc_conf_t   *conf;
+    ngx_stat_loc_conf_t   *conf;
 
-    conf = ngx_pcalloc(cf->pool, sizeof(ngx_traffic_accounting_loc_conf_t));
+    conf = ngx_pcalloc(cf->pool, sizeof(ngx_stat_loc_conf_t));
     if(conf == NULL) { return NULL; }
 
     conf->index = NGX_CONF_UNSET;
@@ -50,13 +50,13 @@ ngx_traffic_accounting_create_loc_conf(ngx_conf_t *cf)
 }
 
 char *
-ngx_traffic_accounting_merge_loc_conf(ngx_conf_t *cf, void *parent, void *child)
+ngx_stat_merge_loc_conf(ngx_conf_t *cf, void *parent, void *child)
 {
-    ngx_traffic_accounting_loc_conf_t   *prev = parent;
-    ngx_traffic_accounting_loc_conf_t   *conf = child;
+    ngx_stat_loc_conf_t   *prev = parent;
+    ngx_stat_loc_conf_t   *conf = child;
 
-    if (conf->index == NGX_CONF_UNSET) { // accounting_id is not set in current location
-        ngx_conf_merge_str_value(conf->accounting_id, prev->accounting_id, "default");
+    if (conf->index == NGX_CONF_UNSET) { // stat_id is not set in current location
+        ngx_conf_merge_str_value(conf->stat_id, prev->stat_id, "default");
         conf->index = prev->index;
     }
 
@@ -65,9 +65,9 @@ ngx_traffic_accounting_merge_loc_conf(ngx_conf_t *cf, void *parent, void *child)
 
 
 char *
-ngx_traffic_accounting_set_log(ngx_conf_t *cf, ngx_command_t *cmd, void *conf)
+ngx_stat_set_log(ngx_conf_t *cf, ngx_command_t *cmd, void *conf)
 {
-    ngx_traffic_accounting_main_conf_t   *amcf = conf;
+    ngx_stat_main_conf_t   *amcf = conf;
     char                *rc;
     ngx_log_t           *log;
 
@@ -87,10 +87,10 @@ ngx_traffic_accounting_set_log(ngx_conf_t *cf, ngx_command_t *cmd, void *conf)
 }
 
 char *
-ngx_traffic_accounting_set_accounting_id(ngx_conf_t *cf, ngx_command_t *cmd, void *conf,
+ngx_stat_set_stat_id(ngx_conf_t *cf, ngx_command_t *cmd, void *conf,
     ngx_get_variable_index_pt get_variable_index)
 {
-    ngx_traffic_accounting_loc_conf_t   *alcf = conf;
+    ngx_stat_loc_conf_t   *alcf = conf;
     ngx_str_t                           *value;
 
     value = cf->args->elts;
@@ -104,12 +104,12 @@ ngx_traffic_accounting_set_accounting_id(ngx_conf_t *cf, ngx_command_t *cmd, voi
             return NGX_CONF_ERROR;
         }
 
-        alcf->accounting_id = value[1];
+        alcf->stat_id = value[1];
 
         return NGX_CONF_OK;
     }
 
-    alcf->accounting_id = value[1];
+    alcf->stat_id = value[1];
     alcf->index = NGX_CONF_INDEX_UNSET;
 
     return NGX_CONF_OK;
@@ -118,12 +118,12 @@ ngx_traffic_accounting_set_accounting_id(ngx_conf_t *cf, ngx_command_t *cmd, voi
 
 
 ngx_str_t *
-ngx_traffic_accounting_get_accounting_id(void *entry, ngx_get_loc_conf_pt get_loc_conf,
+ngx_stat_get_stat_id(void *entry, ngx_get_loc_conf_pt get_loc_conf,
     ngx_get_indexed_variable_pt get_indexed_variable)
 {
-    ngx_traffic_accounting_loc_conf_t   *alcf;
+    ngx_stat_loc_conf_t   *alcf;
     ngx_variable_value_t                *vv;
-    static ngx_str_t                     accounting_id;
+    static ngx_str_t                     stat_id;
 
     alcf = get_loc_conf(entry);
     if (alcf == NULL)
@@ -141,13 +141,13 @@ ngx_traffic_accounting_get_accounting_id(void *entry, ngx_get_loc_conf_pt get_lo
             if (!vv->not_found) {
                 // vv->data[vv->len] = '\0';
 
-                accounting_id.len = vv->len;
-                accounting_id.data = vv->data;
+                stat_id.len = vv->len;
+                stat_id.data = vv->data;
 
-                return &accounting_id;
+                return &stat_id;
             }
         }
     }
 
-    return &alcf->accounting_id;
+    return &alcf->stat_id;
 }

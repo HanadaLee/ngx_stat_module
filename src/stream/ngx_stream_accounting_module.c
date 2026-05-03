@@ -6,57 +6,57 @@
 
 #include <ngx_stream.h>
 #include <syslog.h>
-#include "ngx_stream_accounting_module.h"
+#include "ngx_stream_stat_module.h"
 
 
 static char entry_n[] = "sessions";
-static u_char *ngx_stream_accounting_title = (u_char *)"NgxAccounting";
+static u_char *ngx_stream_stat_title = (u_char *)"ngx_stat";
 
-static ngx_int_t ngx_stream_accounting_init(ngx_conf_t *cf);
+static ngx_int_t ngx_stream_stat_init(ngx_conf_t *cf);
 
-static ngx_int_t ngx_stream_accounting_process_init(ngx_cycle_t *cycle);
-static void ngx_stream_accounting_process_exit(ngx_cycle_t *cycle);
+static ngx_int_t ngx_stream_stat_process_init(ngx_cycle_t *cycle);
+static void ngx_stream_stat_process_exit(ngx_cycle_t *cycle);
 
 static void worker_process_alarm_handler(ngx_event_t *ev);
 
-static char *ngx_stream_accounting_set_accounting_id(ngx_conf_t *cf, ngx_command_t *cmd, void *conf);
+static char *ngx_stream_stat_set_stat_id(ngx_conf_t *cf, ngx_command_t *cmd, void *conf);
 
-static ngx_int_t ngx_stream_accounting_session_handler(ngx_stream_session_t *r);
-static ngx_str_t *ngx_stream_accounting_get_accounting_id(ngx_stream_session_t *r);
+static ngx_int_t ngx_stream_stat_session_handler(ngx_stream_session_t *r);
+static ngx_str_t *ngx_stream_stat_get_stat_id(ngx_stream_session_t *r);
 
 
-static ngx_command_t  ngx_stream_accounting_commands[] = {
-    { ngx_string("accounting"),
+static ngx_command_t  ngx_stream_stat_commands[] = {
+    { ngx_string("stat"),
       NGX_STREAM_MAIN_CONF|NGX_CONF_TAKE1,
       ngx_conf_set_flag_slot,
       NGX_STREAM_MAIN_CONF_OFFSET,
-      offsetof(ngx_stream_accounting_main_conf_t, enable),
+      offsetof(ngx_stream_stat_main_conf_t, enable),
       NULL},
 
-    { ngx_string("accounting_interval"),
+    { ngx_string("stat_interval"),
       NGX_STREAM_MAIN_CONF|NGX_CONF_TAKE1,
       ngx_conf_set_sec_slot,
       NGX_STREAM_MAIN_CONF_OFFSET,
-      offsetof(ngx_stream_accounting_main_conf_t, interval),
+      offsetof(ngx_stream_stat_main_conf_t, interval),
       NULL},
 
-    { ngx_string("accounting_perturb"),
+    { ngx_string("stat_perturb"),
       NGX_STREAM_MAIN_CONF|NGX_CONF_TAKE1,
       ngx_conf_set_flag_slot,
       NGX_STREAM_MAIN_CONF_OFFSET,
-      offsetof(ngx_stream_accounting_main_conf_t, perturb),
+      offsetof(ngx_stream_stat_main_conf_t, perturb),
       NULL},
 
-    { ngx_string("accounting_log"),
+    { ngx_string("stat_log"),
       NGX_STREAM_MAIN_CONF|NGX_CONF_1MORE,
-      ngx_traffic_accounting_set_log,
+      ngx_stat_set_log,
       NGX_STREAM_MAIN_CONF_OFFSET,
       0,
       NULL},
 
-    { ngx_string("accounting_id"),
+    { ngx_string("stat_id"),
       NGX_STREAM_MAIN_CONF|NGX_STREAM_SRV_CONF|NGX_CONF_TAKE1,
-      ngx_stream_accounting_set_accounting_id,
+      ngx_stream_stat_set_stat_id,
       NGX_STREAM_SRV_CONF_OFFSET,
       0,
       NULL},
@@ -65,40 +65,40 @@ static ngx_command_t  ngx_stream_accounting_commands[] = {
 };
 
 
-static ngx_stream_module_t  ngx_stream_accounting_ctx = {
+static ngx_stream_module_t  ngx_stream_stat_ctx = {
     NULL,                                   /* preconfiguration */
-    ngx_stream_accounting_init,             /* postconfiguration */
-    ngx_traffic_accounting_create_main_conf,/* create main configuration */
-    ngx_traffic_accounting_init_main_conf,  /* init main configuration */
-    ngx_traffic_accounting_create_loc_conf, /* create server configuration */
-    ngx_traffic_accounting_merge_loc_conf   /* merge server configuration */
+    ngx_stream_stat_init,             /* postconfiguration */
+    ngx_stat_create_main_conf,/* create main configuration */
+    ngx_stat_init_main_conf,  /* init main configuration */
+    ngx_stat_create_loc_conf, /* create server configuration */
+    ngx_stat_merge_loc_conf   /* merge server configuration */
 };
 
 
-ngx_module_t ngx_stream_accounting_module = {
+ngx_module_t ngx_stream_stat_module = {
     NGX_MODULE_V1,
-    &ngx_stream_accounting_ctx,             /* module context */
-    ngx_stream_accounting_commands,         /* module directives */
+    &ngx_stream_stat_ctx,             /* module context */
+    ngx_stream_stat_commands,         /* module directives */
     NGX_STREAM_MODULE,                      /* module type */
     NULL,                                   /* init master */
     NULL,                                   /* init module */
-    ngx_stream_accounting_process_init,     /* init process */
+    ngx_stream_stat_process_init,     /* init process */
     NULL,                                   /* init thread */
     NULL,                                   /* exit thread */
-    ngx_stream_accounting_process_exit,     /* exit process */
+    ngx_stream_stat_process_exit,     /* exit process */
     NULL,                                   /* exit master */
     NGX_MODULE_V1_PADDING
 };
 
 
 static ngx_int_t
-ngx_stream_accounting_init(ngx_conf_t *cf)
+ngx_stream_stat_init(ngx_conf_t *cf)
 {
     ngx_stream_handler_pt               *h;
     ngx_stream_core_main_conf_t         *cmcf;
-    ngx_stream_accounting_main_conf_t   *amcf;
+    ngx_stream_stat_main_conf_t   *amcf;
 
-    amcf = ngx_stream_conf_get_module_main_conf(cf, ngx_stream_accounting_module);
+    amcf = ngx_stream_conf_get_module_main_conf(cf, ngx_stream_stat_module);
     if (!amcf->enable) {
         return NGX_OK;
     }
@@ -110,33 +110,33 @@ ngx_stream_accounting_init(ngx_conf_t *cf)
         return NGX_ERROR;
     }
 
-    *h = ngx_stream_accounting_session_handler;
+    *h = ngx_stream_stat_session_handler;
 
     return NGX_OK;
 }
 
 
 static ngx_int_t
-ngx_stream_accounting_process_init(ngx_cycle_t *cycle)
+ngx_stream_stat_process_init(ngx_cycle_t *cycle)
 {
-    ngx_stream_accounting_main_conf_t   *amcf;
+    ngx_stream_stat_main_conf_t   *amcf;
     ngx_event_t                         *ev;
     time_t                               perturb_factor = 1000;
 
-    amcf = ngx_stream_cycle_get_module_main_conf(cycle, ngx_stream_accounting_module);
+    amcf = ngx_stream_cycle_get_module_main_conf(cycle, ngx_stream_stat_module);
     if (!amcf->enable) {
         return NGX_OK;
     }
 
     if (amcf->log != NULL) {
-        ngx_log_error(NGXTA_LOG_LEVEL, amcf->log, 0, "pid:%i|start stream traffic accounting", ngx_getpid());
+        ngx_log_error(NGXTA_LOG_LEVEL, amcf->log, 0, "pid:%i|start stream traffic stat", ngx_getpid());
     } else {
-        openlog((char *)ngx_stream_accounting_title, LOG_NDELAY, LOG_SYSLOG);
-        syslog(LOG_INFO, "pid:%i|start stream traffic accounting", ngx_getpid());
+        openlog((char *)ngx_stream_stat_title, LOG_NDELAY, LOG_SYSLOG);
+        syslog(LOG_INFO, "pid:%i|start stream traffic stat", ngx_getpid());
     }
 
     if (amcf->current == NULL) {
-        if (ngx_traffic_accounting_period_create(amcf) != NGX_OK)
+        if (ngx_stat_period_create(amcf) != NGX_OK)
             return NGX_ERROR;
     }
 
@@ -150,7 +150,7 @@ ngx_stream_accounting_process_init(ngx_cycle_t *cycle)
     ev->cancelable = 1;
 
     if (amcf->perturb) {
-        srand(ngx_getpid() * ngx_max_module + ngx_stream_accounting_module.ctx_index);
+        srand(ngx_getpid() * ngx_max_module + ngx_stream_stat_module.ctx_index);
         perturb_factor = (1000 - rand() % 200);
     }
 
@@ -161,11 +161,11 @@ ngx_stream_accounting_process_init(ngx_cycle_t *cycle)
 
 
 static void
-ngx_stream_accounting_process_exit(ngx_cycle_t *cycle)
+ngx_stream_stat_process_exit(ngx_cycle_t *cycle)
 {
-    ngx_stream_accounting_main_conf_t   *amcf;
+    ngx_stream_stat_main_conf_t   *amcf;
 
-    amcf = ngx_stream_cycle_get_module_main_conf(cycle, ngx_stream_accounting_module);
+    amcf = ngx_stream_cycle_get_module_main_conf(cycle, ngx_stream_stat_module);
     if (!amcf->enable) {
         return;
     }
@@ -173,21 +173,21 @@ ngx_stream_accounting_process_exit(ngx_cycle_t *cycle)
     worker_process_alarm_handler(NULL);
 
     if (amcf->log != NULL) {
-        ngx_log_error(NGXTA_LOG_LEVEL, amcf->log, 0, "pid:%i|stop stream traffic accounting", ngx_getpid());
+        ngx_log_error(NGXTA_LOG_LEVEL, amcf->log, 0, "pid:%i|stop stream traffic stat", ngx_getpid());
     } else {
-        syslog(LOG_INFO, "pid:%i|stop stream traffic accounting", ngx_getpid());
+        syslog(LOG_INFO, "pid:%i|stop stream traffic stat", ngx_getpid());
     }
 }
 
 static ngx_int_t
 worker_process_export_metrics(void *val, void *para1, void *para2)
 {
-    ngx_stream_accounting_main_conf_t   *amcf;
+    ngx_stream_stat_main_conf_t   *amcf;
     ngx_int_t                            rc;
 
-    amcf = ngx_stream_cycle_get_module_main_conf(ngx_cycle, ngx_stream_accounting_module);
+    amcf = ngx_stream_cycle_get_module_main_conf(ngx_cycle, ngx_stream_stat_module);
 
-    rc = ngx_traffic_accounting_log_metrics(val, para1, para2,
+    rc = ngx_stat_log_metrics(val, para1, para2,
                                             amcf->log, entry_n,
                                             ngx_stream_statuses,
                                             ngx_stream_statuses_len );
@@ -199,12 +199,12 @@ worker_process_export_metrics(void *val, void *para1, void *para2)
 static void
 worker_process_alarm_handler(ngx_event_t *ev)
 {
-    ngx_stream_accounting_main_conf_t   *amcf;
+    ngx_stream_stat_main_conf_t   *amcf;
 
-    amcf = ngx_stream_cycle_get_module_main_conf(ngx_cycle, ngx_stream_accounting_module);
+    amcf = ngx_stream_cycle_get_module_main_conf(ngx_cycle, ngx_stream_stat_module);
 
-    ngx_traffic_accounting_period_rotate(amcf);
-    ngx_traffic_accounting_period_rbtree_iterate(amcf->previous,
+    ngx_stat_period_rotate(amcf);
+    ngx_stat_period_rbtree_iterate(amcf->previous,
                               worker_process_export_metrics,
                               amcf->previous->created_at,
                               amcf->previous->updated_at );
@@ -217,33 +217,33 @@ worker_process_alarm_handler(ngx_event_t *ev)
 
 
 static char *
-ngx_stream_accounting_set_accounting_id(ngx_conf_t *cf, ngx_command_t *cmd, void *conf)
+ngx_stream_stat_set_stat_id(ngx_conf_t *cf, ngx_command_t *cmd, void *conf)
 {
-    return ngx_traffic_accounting_set_accounting_id(cf, cmd, conf, ngx_stream_get_variable_index);
+    return ngx_stat_set_stat_id(cf, cmd, conf, ngx_stream_get_variable_index);
 }
 
 
 static ngx_int_t
-ngx_stream_accounting_session_handler(ngx_stream_session_t *s)
+ngx_stream_stat_session_handler(ngx_stream_session_t *s)
 {
-    ngx_str_t                           *accounting_id;
-    ngx_traffic_accounting_metrics_t    *metrics;
-    ngx_stream_accounting_main_conf_t   *amcf;
+    ngx_str_t                           *stat_id;
+    ngx_stat_metrics_t    *metrics;
+    ngx_stream_stat_main_conf_t   *amcf;
 
     ngx_uint_t                     status, i;
     ngx_time_t                    *tp = ngx_timeofday();
     ngx_msec_int_t                 ms = 0;
     ngx_stream_upstream_state_t   *state;
 
-    accounting_id = ngx_stream_accounting_get_accounting_id(s);
-    if (accounting_id == NULL) { return NGX_ERROR; }
+    stat_id = ngx_stream_stat_get_stat_id(s);
+    if (stat_id == NULL) { return NGX_ERROR; }
 
-    amcf = ngx_stream_get_module_main_conf(s, ngx_stream_accounting_module);
+    amcf = ngx_stream_get_module_main_conf(s, ngx_stream_stat_module);
 
-    metrics = ngx_traffic_accounting_period_fetch_metrics(amcf->current, accounting_id, amcf->log);
+    metrics = ngx_stat_period_fetch_metrics(amcf->current, stat_id, amcf->log);
     if (metrics == NULL) { return NGX_ERROR; }
 
-    if (ngx_traffic_accounting_metrics_init(metrics, ngx_stream_statuses_len, amcf->log) == NGX_ERROR)
+    if (ngx_stat_metrics_init(metrics, ngx_stream_statuses_len, amcf->log) == NGX_ERROR)
         return NGX_ERROR;
 
     amcf->current->updated_at = ngx_timeofday();
@@ -280,20 +280,20 @@ ngx_stream_accounting_session_handler(ngx_stream_session_t *s)
     return NGX_DECLINED;
 }
 
-static ngx_stream_accounting_loc_conf_t *
-ngx_stream_accounting_get_srv_conf(void *entry)
+static ngx_stream_stat_loc_conf_t *
+ngx_stream_stat_get_srv_conf(void *entry)
 {
-    return ngx_stream_get_module_srv_conf((ngx_stream_session_t *)entry, ngx_stream_accounting_module);
+    return ngx_stream_get_module_srv_conf((ngx_stream_session_t *)entry, ngx_stream_stat_module);
 }
 
 static ngx_stream_variable_value_t *
-ngx_stream_accounting_get_indexed_variable(void *entry, ngx_uint_t index)
+ngx_stream_stat_get_indexed_variable(void *entry, ngx_uint_t index)
 {
     return ngx_stream_get_indexed_variable((ngx_stream_session_t *)entry, index);
 }
 
 static ngx_str_t *
-ngx_stream_accounting_get_accounting_id(ngx_stream_session_t *r)
+ngx_stream_stat_get_stat_id(ngx_stream_session_t *r)
 {
-    return ngx_traffic_accounting_get_accounting_id(r, ngx_stream_accounting_get_srv_conf, ngx_stream_accounting_get_indexed_variable);
+    return ngx_stat_get_stat_id(r, ngx_stream_stat_get_srv_conf, ngx_stream_stat_get_indexed_variable);
 }

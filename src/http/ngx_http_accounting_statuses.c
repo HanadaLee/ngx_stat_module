@@ -4,7 +4,7 @@
  */
 
 
-#include "ngx_http_accounting_module.h"
+#include "ngx_http_stat_module.h"
 
 
 ngx_uint_t ngx_http_statuses[] = {

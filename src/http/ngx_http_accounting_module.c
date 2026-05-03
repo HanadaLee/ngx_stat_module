@@ -6,58 +6,58 @@
 
 #include <ngx_http.h>
 #include <syslog.h>
-#include "ngx_http_accounting_module.h"
+#include "ngx_http_stat_module.h"
 
 
 static char entry_n[] = "requests";
-static u_char *ngx_http_accounting_title = (u_char *)"NgxAccounting";
+static u_char *ngx_http_stat_title = (u_char *)"ngx_stat";
 
-static ngx_int_t ngx_http_accounting_init(ngx_conf_t *cf);
+static ngx_int_t ngx_http_stat_init(ngx_conf_t *cf);
 
-static ngx_int_t ngx_http_accounting_process_init(ngx_cycle_t *cycle);
-static void ngx_http_accounting_process_exit(ngx_cycle_t *cycle);
+static ngx_int_t ngx_http_stat_process_init(ngx_cycle_t *cycle);
+static void ngx_http_stat_process_exit(ngx_cycle_t *cycle);
 
 static void worker_process_alarm_handler(ngx_event_t *ev);
 
-static char *ngx_http_accounting_set_accounting_id(ngx_conf_t *cf, ngx_command_t *cmd, void *conf);
+static char *ngx_http_stat_set_stat_id(ngx_conf_t *cf, ngx_command_t *cmd, void *conf);
 
-static ngx_int_t ngx_http_accounting_request_handler(ngx_http_request_t *r);
-static ngx_str_t *ngx_http_accounting_get_accounting_id(ngx_http_request_t *r);
+static ngx_int_t ngx_http_stat_request_handler(ngx_http_request_t *r);
+static ngx_str_t *ngx_http_stat_get_stat_id(ngx_http_request_t *r);
 
 
-static ngx_command_t  ngx_http_accounting_commands[] = {
-    { ngx_string("accounting"),
+static ngx_command_t  ngx_http_stat_commands[] = {
+    { ngx_string("stat"),
       NGX_HTTP_MAIN_CONF|NGX_CONF_TAKE1,
       ngx_conf_set_flag_slot,
       NGX_HTTP_MAIN_CONF_OFFSET,
-      offsetof(ngx_http_accounting_main_conf_t, enable),
+      offsetof(ngx_http_stat_main_conf_t, enable),
       NULL},
 
-    { ngx_string("accounting_interval"),
+    { ngx_string("stat_interval"),
       NGX_HTTP_MAIN_CONF|NGX_CONF_TAKE1,
       ngx_conf_set_sec_slot,
       NGX_HTTP_MAIN_CONF_OFFSET,
-      offsetof(ngx_http_accounting_main_conf_t, interval),
+      offsetof(ngx_http_stat_main_conf_t, interval),
       NULL},
 
-    { ngx_string("accounting_perturb"),
+    { ngx_string("stat_perturb"),
       NGX_HTTP_MAIN_CONF|NGX_CONF_TAKE1,
       ngx_conf_set_flag_slot,
       NGX_HTTP_MAIN_CONF_OFFSET,
-      offsetof(ngx_http_accounting_main_conf_t, perturb),
+      offsetof(ngx_http_stat_main_conf_t, perturb),
       NULL},
 
-    { ngx_string("accounting_log"),
+    { ngx_string("stat_log"),
       NGX_HTTP_MAIN_CONF|NGX_CONF_1MORE,
-      ngx_traffic_accounting_set_log,
+      ngx_stat_set_log,
       NGX_HTTP_MAIN_CONF_OFFSET,
       0,
       NULL},
 
-    { ngx_string("accounting_id"),
+    { ngx_string("stat_id"),
       NGX_HTTP_MAIN_CONF|NGX_HTTP_SRV_CONF|NGX_HTTP_LOC_CONF|NGX_HTTP_LIF_CONF
                         |NGX_CONF_TAKE1,
-      ngx_http_accounting_set_accounting_id,
+      ngx_http_stat_set_stat_id,
       NGX_HTTP_LOC_CONF_OFFSET,
       0,
       NULL},
@@ -66,42 +66,42 @@ static ngx_command_t  ngx_http_accounting_commands[] = {
 };
 
 
-static ngx_http_module_t  ngx_http_accounting_ctx = {
+static ngx_http_module_t  ngx_http_stat_ctx = {
     NULL,                                   /* preconfiguration */
-    ngx_http_accounting_init,               /* postconfiguration */
-    ngx_traffic_accounting_create_main_conf,/* create main configuration */
-    ngx_traffic_accounting_init_main_conf,  /* init main configuration */
+    ngx_http_stat_init,               /* postconfiguration */
+    ngx_stat_create_main_conf,/* create main configuration */
+    ngx_stat_init_main_conf,  /* init main configuration */
     NULL,                                   /* create server configuration */
     NULL,                                   /* merge server configuration */
-    ngx_traffic_accounting_create_loc_conf, /* create location configuration */
-    ngx_traffic_accounting_merge_loc_conf   /* merge location configuration */
+    ngx_stat_create_loc_conf, /* create location configuration */
+    ngx_stat_merge_loc_conf   /* merge location configuration */
 };
 
 
-ngx_module_t ngx_http_accounting_module = {
+ngx_module_t ngx_http_stat_module = {
     NGX_MODULE_V1,
-    &ngx_http_accounting_ctx,               /* module context */
-    ngx_http_accounting_commands,           /* module directives */
+    &ngx_http_stat_ctx,               /* module context */
+    ngx_http_stat_commands,           /* module directives */
     NGX_HTTP_MODULE,                        /* module type */
     NULL,                                   /* init master */
     NULL,                                   /* init module */
-    ngx_http_accounting_process_init,       /* init process */
+    ngx_http_stat_process_init,       /* init process */
     NULL,                                   /* init thread */
     NULL,                                   /* exit thread */
-    ngx_http_accounting_process_exit,       /* exit process */
+    ngx_http_stat_process_exit,       /* exit process */
     NULL,                                   /* exit master */
     NGX_MODULE_V1_PADDING
 };
 
 
 static ngx_int_t
-ngx_http_accounting_init(ngx_conf_t *cf)
+ngx_http_stat_init(ngx_conf_t *cf)
 {
     ngx_http_handler_pt               *h;
     ngx_http_core_main_conf_t         *cmcf;
-    ngx_http_accounting_main_conf_t   *amcf;
+    ngx_http_stat_main_conf_t   *amcf;
 
-    amcf = ngx_http_conf_get_module_main_conf(cf, ngx_http_accounting_module);
+    amcf = ngx_http_conf_get_module_main_conf(cf, ngx_http_stat_module);
     if (!amcf->enable) {
         return NGX_OK;
     }
@@ -113,33 +113,33 @@ ngx_http_accounting_init(ngx_conf_t *cf)
         return NGX_ERROR;
     }
 
-    *h = ngx_http_accounting_request_handler;
+    *h = ngx_http_stat_request_handler;
 
     return NGX_OK;
 }
 
 
 static ngx_int_t
-ngx_http_accounting_process_init(ngx_cycle_t *cycle)
+ngx_http_stat_process_init(ngx_cycle_t *cycle)
 {
-    ngx_http_accounting_main_conf_t   *amcf;
+    ngx_http_stat_main_conf_t   *amcf;
     ngx_event_t                       *ev;
     time_t                             perturb_factor = 1000;
 
-    amcf = ngx_http_cycle_get_module_main_conf(cycle, ngx_http_accounting_module);
+    amcf = ngx_http_cycle_get_module_main_conf(cycle, ngx_http_stat_module);
     if (!amcf->enable) {
         return NGX_OK;
     }
 
     if (amcf->log != NULL) {
-        ngx_log_error(NGXTA_LOG_LEVEL, amcf->log, 0, "pid:%i|start http traffic accounting", ngx_getpid());
+        ngx_log_error(NGXTA_LOG_LEVEL, amcf->log, 0, "pid:%i|start http traffic stat", ngx_getpid());
     } else {
-        openlog((char *)ngx_http_accounting_title, LOG_NDELAY, LOG_SYSLOG);
-        syslog(LOG_INFO, "pid:%i|start http traffic accounting", ngx_getpid());
+        openlog((char *)ngx_http_stat_title, LOG_NDELAY, LOG_SYSLOG);
+        syslog(LOG_INFO, "pid:%i|start http traffic stat", ngx_getpid());
     }
 
     if (amcf->current == NULL) {
-        if (ngx_traffic_accounting_period_create(amcf) != NGX_OK)
+        if (ngx_stat_period_create(amcf) != NGX_OK)
             return NGX_ERROR;
     }
 
@@ -153,7 +153,7 @@ ngx_http_accounting_process_init(ngx_cycle_t *cycle)
     ev->cancelable = 1;
 
     if (amcf->perturb) {
-        srand(ngx_getpid() * ngx_max_module + ngx_http_accounting_module.ctx_index);
+        srand(ngx_getpid() * ngx_max_module + ngx_http_stat_module.ctx_index);
         perturb_factor = (1000 - rand() % 200);
     }
 
@@ -164,11 +164,11 @@ ngx_http_accounting_process_init(ngx_cycle_t *cycle)
 
 
 static void
-ngx_http_accounting_process_exit(ngx_cycle_t *cycle)
+ngx_http_stat_process_exit(ngx_cycle_t *cycle)
 {
-    ngx_http_accounting_main_conf_t   *amcf;
+    ngx_http_stat_main_conf_t   *amcf;
 
-    amcf = ngx_http_cycle_get_module_main_conf(cycle, ngx_http_accounting_module);
+    amcf = ngx_http_cycle_get_module_main_conf(cycle, ngx_http_stat_module);
     if (!amcf->enable) {
         return;
     }
@@ -176,21 +176,21 @@ ngx_http_accounting_process_exit(ngx_cycle_t *cycle)
     worker_process_alarm_handler(NULL);
 
     if (amcf->log != NULL) {
-        ngx_log_error(NGXTA_LOG_LEVEL, amcf->log, 0, "pid:%i|stop http traffic accounting", ngx_getpid());
+        ngx_log_error(NGXTA_LOG_LEVEL, amcf->log, 0, "pid:%i|stop http traffic stat", ngx_getpid());
     } else {
-        syslog(LOG_INFO, "pid:%i|stop http traffic accounting", ngx_getpid());
+        syslog(LOG_INFO, "pid:%i|stop http traffic stat", ngx_getpid());
     }
 }
 
 static ngx_int_t
 worker_process_export_metrics(void *val, void *para1, void *para2)
 {
-    ngx_http_accounting_main_conf_t   *amcf;
+    ngx_http_stat_main_conf_t   *amcf;
     ngx_int_t                          rc;
 
-    amcf = ngx_http_cycle_get_module_main_conf(ngx_cycle, ngx_http_accounting_module);
+    amcf = ngx_http_cycle_get_module_main_conf(ngx_cycle, ngx_http_stat_module);
 
-    rc = ngx_traffic_accounting_log_metrics(val, para1, para2,
+    rc = ngx_stat_log_metrics(val, para1, para2,
                                             amcf->log, entry_n,
                                             ngx_http_statuses,
                                             ngx_http_statuses_len );
@@ -202,12 +202,12 @@ worker_process_export_metrics(void *val, void *para1, void *para2)
 static void
 worker_process_alarm_handler(ngx_event_t *ev)
 {
-    ngx_http_accounting_main_conf_t   *amcf;
+    ngx_http_stat_main_conf_t   *amcf;
 
-    amcf = ngx_http_cycle_get_module_main_conf(ngx_cycle, ngx_http_accounting_module);
+    amcf = ngx_http_cycle_get_module_main_conf(ngx_cycle, ngx_http_stat_module);
 
-    ngx_traffic_accounting_period_rotate(amcf);
-    ngx_traffic_accounting_period_rbtree_iterate(amcf->previous,
+    ngx_stat_period_rotate(amcf);
+    ngx_stat_period_rbtree_iterate(amcf->previous,
                               worker_process_export_metrics,
                               amcf->previous->created_at,
                               amcf->previous->updated_at );
@@ -220,33 +220,33 @@ worker_process_alarm_handler(ngx_event_t *ev)
 
 
 static char *
-ngx_http_accounting_set_accounting_id(ngx_conf_t *cf, ngx_command_t *cmd, void *conf)
+ngx_http_stat_set_stat_id(ngx_conf_t *cf, ngx_command_t *cmd, void *conf)
 {
-    return ngx_traffic_accounting_set_accounting_id(cf, cmd, conf, ngx_http_get_variable_index);
+    return ngx_stat_set_stat_id(cf, cmd, conf, ngx_http_get_variable_index);
 }
 
 
 static ngx_int_t
-ngx_http_accounting_request_handler(ngx_http_request_t *r)
+ngx_http_stat_request_handler(ngx_http_request_t *r)
 {
-    ngx_str_t                          *accounting_id;
-    ngx_traffic_accounting_metrics_t   *metrics;
-    ngx_http_accounting_main_conf_t    *amcf;
+    ngx_str_t                          *stat_id;
+    ngx_stat_metrics_t   *metrics;
+    ngx_http_stat_main_conf_t    *amcf;
 
     ngx_uint_t                   status, i;
     ngx_time_t                  *tp = ngx_timeofday();
     ngx_msec_int_t               ms = 0;
     ngx_http_upstream_state_t   *state;
 
-    accounting_id = ngx_http_accounting_get_accounting_id(r);
-    if (accounting_id == NULL) { return NGX_ERROR; }
+    stat_id = ngx_http_stat_get_stat_id(r);
+    if (stat_id == NULL) { return NGX_ERROR; }
 
-    amcf = ngx_http_get_module_main_conf(r, ngx_http_accounting_module);
+    amcf = ngx_http_get_module_main_conf(r, ngx_http_stat_module);
 
-    metrics = ngx_traffic_accounting_period_fetch_metrics(amcf->current, accounting_id, amcf->log);
+    metrics = ngx_stat_period_fetch_metrics(amcf->current, stat_id, amcf->log);
     if (metrics == NULL) { return NGX_ERROR; }
 
-    if (ngx_traffic_accounting_metrics_init(metrics, ngx_http_statuses_len, amcf->log) == NGX_ERROR)
+    if (ngx_stat_metrics_init(metrics, ngx_http_statuses_len, amcf->log) == NGX_ERROR)
         return NGX_ERROR;
 
     amcf->current->updated_at = ngx_timeofday();
@@ -290,20 +290,20 @@ ngx_http_accounting_request_handler(ngx_http_request_t *r)
     return NGX_DECLINED;
 }
 
-static ngx_http_accounting_loc_conf_t *
-ngx_http_accounting_get_loc_conf(void *entry)
+static ngx_http_stat_loc_conf_t *
+ngx_http_stat_get_loc_conf(void *entry)
 {
-    return ngx_http_get_module_loc_conf((ngx_http_request_t *)entry, ngx_http_accounting_module);
+    return ngx_http_get_module_loc_conf((ngx_http_request_t *)entry, ngx_http_stat_module);
 }
 
 static ngx_http_variable_value_t *
-ngx_http_accounting_get_indexed_variable(void *entry, ngx_uint_t index)
+ngx_http_stat_get_indexed_variable(void *entry, ngx_uint_t index)
 {
     return ngx_http_get_indexed_variable((ngx_http_request_t *)entry, index);
 }
 
 static ngx_str_t *
-ngx_http_accounting_get_accounting_id(ngx_http_request_t *r)
+ngx_http_stat_get_stat_id(ngx_http_request_t *r)
 {
-    return ngx_traffic_accounting_get_accounting_id(r, ngx_http_accounting_get_loc_conf, ngx_http_accounting_get_indexed_variable);
+    return ngx_stat_get_stat_id(r, ngx_http_stat_get_loc_conf, ngx_http_stat_get_indexed_variable);
 }

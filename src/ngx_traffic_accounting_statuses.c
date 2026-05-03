@@ -4,7 +4,7 @@
  */
 
 
-#include "ngx_traffic_accounting.h"
+#include "ngx_stat.h"
 
 
 static int statuses_cmp(const void * a, const void * b);
