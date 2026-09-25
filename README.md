@@ -77,7 +77,7 @@ matches, subsequent `stat_log` entries at that effective configuration level
 are skipped. Earlier sinks remain active, and the control applies to every
 later statistic name.
 
-With `ngx_condition_module`, `stat_log` can also be placed in a `when` block.
+With `ngx_expr_module`, `stat_log` can also be placed in a `when` block.
 Only sinks whose condition matches the current request become active for the
 current window. A request that matches several sinks for one statistic updates
 that statistic once.

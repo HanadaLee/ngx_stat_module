@@ -7,8 +7,8 @@
 #include <ngx_core.h>
 #include <ngx_http.h>
 
-#if (NGX_CONDITION)
-#include <ngx_http_condition_module.h>
+#if (NGX_EXPR)
+#include <ngx_http_expr_module.h>
 #endif
 
 
@@ -64,8 +64,8 @@ typedef struct {
     ngx_http_stat_definition_t       *stat;
     ngx_uint_t                        format;
     ngx_flag_t                        off;
-#if (NGX_CONDITION)
-    ngx_condition_expr_id_t           expr_id;
+#if (NGX_EXPR)
+    ngx_expr_when_id_t                expr_id;
 #endif
 } ngx_http_stat_sink_t;
 
@@ -194,7 +194,7 @@ static ngx_command_t  ngx_http_stat_commands[] = {
 
     { ngx_string("stat_log"),
       NGX_HTTP_MAIN_CONF|NGX_HTTP_SRV_CONF|NGX_HTTP_LOC_CONF
-#if (NGX_CONDITION)
+#if (NGX_EXPR)
                         |NGX_HTTP_MAIN_WHEN_CONF|NGX_HTTP_SRV_WHEN_CONF
                         |NGX_HTTP_LOC_WHEN_CONF
 #endif
@@ -771,8 +771,8 @@ ngx_http_stat_log(ngx_conf_t *cf, ngx_command_t *cmd, void *conf)
 
     *entry = sink;
 
-#if (NGX_CONDITION)
-    sink->expr_id = ngx_condition_get_associated_expr_id(cf);
+#if (NGX_EXPR)
+    sink->expr_id = ngx_expr_get_associated_when_id(cf);
 #endif
 
     if (value[1].len == 3 && ngx_strncmp(value[1].data, "off", 3) == 0) {
@@ -1931,10 +1931,9 @@ ngx_http_stat_request_handler(ngx_http_request_t *r)
     sinks = slcf->sinks->elts;
     for (i = 0; i < slcf->sinks->nelts; i++) {
         sink = sinks[i];
-#if (NGX_CONDITION)
-        if (sink->expr_id != NGX_CONDITION_NO_EXPR_ID
-            && ngx_http_condition_get_expr_result(r, sink->expr_id)
-               != NGX_CONDITION_EXPR_HIT)
+#if (NGX_EXPR)
+        if (sink->expr_id != NGX_EXPR_NO_WHEN_ID
+            && ngx_http_expr_get_result(r, sink->expr_id) != NGX_EXPR_WHEN_HIT)
         {
             continue;
         }

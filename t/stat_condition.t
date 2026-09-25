@@ -14,7 +14,7 @@ use Test::Nginx;
 use Test::Nginx::Stream qw/ stream /;
 
 
-plan skip_all => 'ngx_condition_module build not selected'
+plan skip_all => 'ngx_expr_module build not selected'
     unless $ENV{NGX_STAT_CONDITION};
 
 my $t = Test::Nginx->new()->has(qw/http stream/)->plan(20);
@@ -41,10 +41,10 @@ http {
     stat_metric_field inactive requests 1;
     stat_group_field union path \$uri;
     stat_metric_field union requests 1;
-    condition yes bool true;
-    condition no bool false;
-    condition is_api str_eq \$uri /api;
-    condition is_vip str_eq \$uri /vip;
+    expr yes bool true;
+    expr no bool false;
+    expr is_api str_eq \$uri /api;
+    expr is_vip str_eq \$uri /vip;
 
     server {
         listen 127.0.0.1:%%PORT_8080%%;
@@ -103,8 +103,8 @@ stream {
 
     server {
         listen 127.0.0.1:%%PORT_8081%%;
-        condition yes bool true;
-        condition no bool false;
+        expr yes bool true;
+        expr no bool false;
 
         when yes {
             stat_log %%TESTDIR%%/stream-hit.json stream_condition format=json;
