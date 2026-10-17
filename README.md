@@ -67,6 +67,13 @@ It follows the standard nginx array-directive inheritance model. A child
 context inherits the parent sink list when it defines no `stat_log`; once the
 child defines one, its list replaces the inherited list.
 
+With `ngx_expr_module`, a child list replaces its parent for a request or
+session only if it contains an unconditional entry or an entry whose `when`
+condition matches. Otherwise, the nearest parent level with matching entries
+is used. All matching sinks on the selected level are processed in order;
+sink lists from different levels are not combined. The current expression
+definitions are used when evaluating inherited entries.
+
 The default format writes one space-separated record with time fields first,
 then group fields, then metrics. JSON Lines uses the same order and configured
 field names. JSON strings use standard JSON escaping; default text strings use
@@ -76,6 +83,11 @@ nginx log escaping (`\\xXX`) and honor `quote=on`.
 matches, subsequent `stat_log` entries at that effective configuration level
 are skipped. Earlier sinks remain active, and the control applies to every
 later statistic name.
+
+A matching `off` prevents parent fallback. Invalid metric values or output
+errors do not select a parent list either. `off` affects admission of the
+current request or session; it does not clear data already accumulated in
+the current window.
 
 With `ngx_expr_module`, `stat_log` can also be placed in a `when` block.
 Only sinks whose condition matches the current request become active for the

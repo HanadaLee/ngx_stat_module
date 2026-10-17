@@ -105,8 +105,11 @@ typedef struct {
 } ngx_stream_stat_main_conf_t;
 
 
-typedef struct {
+typedef struct ngx_stream_stat_srv_conf_s {
     ngx_array_t                       *sinks;
+#if (NGX_EXPR)
+    struct ngx_stream_stat_srv_conf_s  *parent;
+#endif
 } ngx_stream_stat_srv_conf_t;
 
 
@@ -296,9 +299,13 @@ ngx_stream_stat_merge_srv_conf(ngx_conf_t *cf, void *parent, void *child)
     ngx_stream_stat_srv_conf_t  *prev = parent;
     ngx_stream_stat_srv_conf_t  *sscf = child;
 
+#if (NGX_EXPR)
+    sscf->parent = prev;
+#else
     if (sscf->sinks == NULL) {
         sscf->sinks = prev->sinks;
     }
+#endif
 
     return NGX_CONF_OK;
 }
@@ -1897,6 +1904,12 @@ ngx_stream_stat_session_handler(ngx_stream_session_t *s)
         return NGX_OK;
     }
 
+#if (NGX_EXPR)
+    while (sscf && sscf->sinks == NULL) {
+        sscf = sscf->parent;
+    }
+#endif
+
     if (sscf == NULL || sscf->sinks == NULL) {
         return NGX_OK;
     }
@@ -1911,6 +1924,10 @@ ngx_stream_stat_session_handler(ngx_stream_session_t *s)
     {
         goto failed;
     }
+
+#if (NGX_EXPR)
+next_level:
+#endif
 
     sinks = sscf->sinks->elts;
     for (i = 0; i < sscf->sinks->nelts; i++) {
@@ -1934,6 +1951,18 @@ ngx_stream_stat_session_handler(ngx_stream_session_t *s)
 
         *sink_entry = sink;
     }
+
+#if (NGX_EXPR)
+    if (matched_sinks->nelts == 0) {
+        do {
+            sscf = sscf->parent;
+        } while (sscf && sscf->sinks == NULL);
+
+        if (sscf) {
+            goto next_level;
+        }
+    }
+#endif
 
 process:
 
