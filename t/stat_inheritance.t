@@ -28,7 +28,7 @@ my @requests = (
     ['/shared', ['shared_a', 'shared_b']],
     ['/nested/deep', ['parent']],
     ['/nested/deep?server=yes', ['server']],
-    ['/nested/deep?child=yes', ['child']],
+    ['/nested/deep?child=yes', ['nested_child']],
     ['/nested/deep?child=yes&leaf=yes', ['leaf']],
     ['/parent-off/child', []],
     ['/parent-off/child?child=yes', ['off_child']],
@@ -36,8 +36,8 @@ my @requests = (
     ['/invalid?metric=bad', ['invalid'], 0],
     ['/fallback', ['parent']],
 );
-my @destinations = qw/parent server child shared_a shared_b before after leaf
-    off_child unused invalid/;
+my @destinations = qw/parent server child nested_child shared_a shared_b before
+    after leaf off_child unused invalid/;
 my @sessions = (
     ['', ['parent']],
     ['when no { stat_log %%TESTDIR%%/stream-child.json child format=json; }',
@@ -49,20 +49,24 @@ my @sessions = (
     ['stat_log %%TESTDIR%%/stream-before.json before format=json;
       when yes { stat_log off; }
       stat_log %%TESTDIR%%/stream-after.json after format=json;', ['before']],
-    ['stat_log %%TESTDIR%%/stream-before.json before format=json;
+    ['stat_log %%TESTDIR%%/stream-unblocked_before.json unblocked_before
+          format=json;
       when no { stat_log off; }
       stat_log %%TESTDIR%%/stream-after.json after format=json;',
-        ['before', 'after']],
+        ['unblocked_before', 'after']],
     ['when yes { stat_log %%TESTDIR%%/stream-shared_a.json shared format=json; }
       when yes { stat_log %%TESTDIR%%/stream-shared_b.json shared format=json; }',
         ['shared_a', 'shared_b']],
     ['expr inherited bool false;
       when no { stat_log %%TESTDIR%%/stream-child.json child format=json; }', []],
     ['expr inherited bool false;
-      when yes { stat_log %%TESTDIR%%/stream-child.json child format=json; }',
-        ['child']],
+      when yes {
+          stat_log %%TESTDIR%%/stream-reselected.json reselected format=json;
+      }',
+        ['reselected']],
 );
-my @stream_destinations = qw/parent child before after shared_a shared_b/;
+my @stream_destinations = qw/parent child reselected before unblocked_before after
+    shared_a shared_b/;
 
 my $t = Test::Nginx->new()->has(qw/http rewrite stream stream_return
     ngx_expr_module/);
@@ -116,7 +120,9 @@ http {
             return 200 ok;
         }
         location /nested {
-            when child_selected { stat_log %%TESTDIR%%/child.json child format=json; }
+            when child_selected {
+                stat_log %%TESTDIR%%/nested_child.json nested_child format=json;
+            }
             location /nested/deep {
                 when leaf_selected { stat_log %%TESTDIR%%/leaf.json leaf format=json; }
                 return 200 ok;
@@ -158,13 +164,17 @@ stream {
 EOF
 
 my ($http_fields, $stream_fields, $servers) = ('', '', '');
-for my $name (qw/parent server child shared before after leaf off_child unused/) {
+# Each independent sink has its own file and group. Reusing both would flush
+# the same group once per configured sink into the same file.
+for my $name (qw/parent server child nested_child shared before after leaf
+    off_child unused/)
+{
     $http_fields .= "stat_group_field $name id \$arg_id;\n"
         . "stat_metric_field $name requests 1;\n";
 }
 $http_fields .= "stat_group_field invalid id \$arg_id;\n"
     . "stat_metric_field invalid requests \$arg_metric;\n";
-for my $name (qw/parent child shared before after/) {
+for my $name (qw/parent child reselected shared before unblocked_before after/) {
     $stream_fields .= "stat_group_field $name id \$server_port;\n"
         . "stat_metric_field $name requests 1;\n";
 }
