@@ -1,3 +1,4 @@
+
 /*
  * Copyright (C) Hanada
  */
@@ -22,6 +23,8 @@
 #define NGX_HTTP_STAT_TZ_LOCAL        0
 #define NGX_HTTP_STAT_TZ_GMT          1
 #define NGX_HTTP_STAT_TZ_OFFSET       2
+
+#define NGX_HTTP_STAT_BATCH_SIZE      16384
 
 
 typedef struct ngx_http_stat_bucket_s  ngx_http_stat_bucket_t;
@@ -1304,26 +1307,27 @@ static ngx_int_t
 ngx_http_stat_update(ngx_http_request_t *r,
     ngx_http_stat_runtime_t *runtime)
 {
-    ngx_http_stat_definition_t   *def;
-    ngx_http_stat_group_field_t  *groups;
-    ngx_http_stat_metric_field_t *metrics;
-    ngx_http_stat_bucket_t       *bucket;
-    ngx_array_t                  *values_array;
-    ngx_str_t                    *values;
-    ngx_str_t                     value;
-    int64_t                       number;
-    ngx_uint_t                    i;
+    ngx_http_stat_definition_t    *def;
+    ngx_http_stat_group_field_t   *groups;
+    ngx_http_stat_metric_field_t  *metrics;
+    ngx_http_stat_bucket_t        *bucket;
+    ngx_array_t                    values_array;
+    ngx_str_t                     *values;
+    ngx_str_t                      value;
+    int64_t                        number;
+    ngx_uint_t                     i;
 
     def = runtime->definition;
-    values_array = ngx_array_create(r->pool, def->group_fields->nelts,
-                                    sizeof(ngx_str_t));
-    if (values_array == NULL) {
+    if (ngx_array_init(&values_array, r->pool,
+                       def->group_fields->nelts, sizeof(ngx_str_t))
+        != NGX_OK)
+    {
         return NGX_ERROR;
     }
 
     groups = def->group_fields->elts;
     for (i = 0; i < def->group_fields->nelts; i++) {
-        values = ngx_array_push(values_array);
+        values = ngx_array_push(&values_array);
         if (values == NULL
             || ngx_http_complex_value(r, &groups[i].value, values) != NGX_OK)
         {
@@ -1331,7 +1335,7 @@ ngx_http_stat_update(ngx_http_request_t *r,
         }
     }
 
-    bucket = ngx_http_stat_get_bucket(runtime, values_array, r->pool);
+    bucket = ngx_http_stat_get_bucket(runtime, &values_array, r->pool);
     if (bucket == NULL) {
         return NGX_ERROR;
     }
@@ -1390,7 +1394,9 @@ ngx_http_stat_get_bucket(ngx_http_stat_runtime_t *runtime, ngx_array_t *values,
     p = key;
     for (i = 0; i < values->nelts; i++) {
         p = ngx_sprintf(p, "%uz:", group_values[i].len);
-        p = ngx_cpymem(p, group_values[i].data, group_values[i].len);
+        ngx_memcpy(p, group_values[i].data, group_values[i].len);
+        group_values[i].data = p;
+        p += group_values[i].len;
     }
 
     *p = '\0';
@@ -1444,15 +1450,8 @@ ngx_http_stat_get_bucket(ngx_http_stat_runtime_t *runtime, ngx_array_t *values,
             return NULL;
         }
 
-        stored_values->data = ngx_pnalloc(runtime->pool,
-                                          group_values[i].len + 1);
-        if (stored_values->data == NULL) {
-            return NULL;
-        }
-
-        ngx_memcpy(stored_values->data, group_values[i].data,
-                   group_values[i].len);
-        stored_values->data[group_values[i].len] = '\0';
+        /* Keep the window's copy, not the request buffer. */
+        stored_values->data = bucket->key.data + (group_values[i].data - key);
         stored_values->len = group_values[i].len;
     }
 
@@ -1665,6 +1664,29 @@ ngx_http_stat_escape_default(u_char *p, u_char *last, ngx_str_t *value,
 
 
 static ngx_int_t
+ngx_http_stat_write_batch(ngx_fd_t fd, u_char *buf, size_t len,
+    ngx_log_t *log, ngx_str_t *path)
+{
+    ssize_t  n;
+
+    n = ngx_write_fd(fd, buf, len);
+    if (n == NGX_ERROR) {
+        ngx_log_error(NGX_LOG_ERR, log, ngx_errno,
+                      "stat_log: write to %V failed", path);
+        return NGX_ERROR;
+    }
+
+    if ((size_t) n != len) {
+        ngx_log_error(NGX_LOG_ERR, log, 0,
+                      "stat_log: incomplete write to %V", path);
+        return NGX_ERROR;
+    }
+
+    return NGX_OK;
+}
+
+
+static ngx_int_t
 ngx_http_stat_write_sink(ngx_http_stat_runtime_t *runtime,
     ngx_http_stat_sink_t *sink)
 {
@@ -1678,14 +1700,16 @@ ngx_http_stat_write_sink(ngx_http_stat_runtime_t *runtime,
     ngx_str_t                      time_values[3];
     u_char                        *time_data[3];
     u_char                        *buf, *p, *last;
-    size_t                         size, raw_size, time_size, written;
-    ssize_t                        n;
+    size_t                         size, raw_size, time_size;
+    size_t                         used, capacity;
     ngx_uint_t                     i, first, fields;
     time_t                         time_value;
     ngx_int_t                      rc;
 
     fd = NGX_INVALID_FILE;
     buf = NULL;
+    used = 0;
+    capacity = 0;
     rc = NGX_ERROR;
     ngx_memzero(time_values, sizeof(time_values));
     ngx_memzero(time_data, sizeof(time_data));
@@ -1761,13 +1785,34 @@ ngx_http_stat_write_sink(ngx_http_stat_runtime_t *runtime,
         }
 
         size = 3 + fields * (NGX_INT64_LEN + 8) + raw_size * 6;
-        buf = ngx_alloc(size, runtime->log);
-        if (buf == NULL) {
-            goto done;
+
+        /* Keep oversized records in a write of their own. */
+        if (used && (used >= NGX_HTTP_STAT_BATCH_SIZE
+                     || size > NGX_HTTP_STAT_BATCH_SIZE - used))
+        {
+            if (ngx_http_stat_write_batch(fd, buf, used, runtime->log,
+                                          &sink->path) != NGX_OK)
+            {
+                goto done;
+            }
+
+            used = 0;
         }
 
-        p = buf;
-        last = buf + size;
+        if (size > capacity) {
+            if (buf) {
+                ngx_free(buf);
+            }
+
+            capacity = ngx_max(size, NGX_HTTP_STAT_BATCH_SIZE);
+            buf = ngx_alloc(capacity, runtime->log);
+            if (buf == NULL) {
+                goto done;
+            }
+        }
+
+        p = buf + used;
+        last = p + size;
         first = 1;
         if (sink->format == NGX_HTTP_STAT_FORMAT_JSON) {
             *p++ = '{';
@@ -1860,21 +1905,13 @@ ngx_http_stat_write_sink(ngx_http_stat_runtime_t *runtime,
 
         *p++ = '\n';
 
-        written = p - buf;
-        n = ngx_write_fd(fd, buf, written);
-        ngx_free(buf);
-        buf = NULL;
-        if (n == NGX_ERROR) {
-            ngx_log_error(NGX_LOG_ERR, runtime->log, ngx_errno,
-                          "stat_log: write to %V failed", &sink->path);
-            goto done;
-        }
+        used = p - buf;
+    }
 
-        if ((size_t) n != written) {
-            ngx_log_error(NGX_LOG_ERR, runtime->log, 0,
-                          "stat_log: incomplete write to %V", &sink->path);
-            goto done;
-        }
+    if (used && ngx_http_stat_write_batch(fd, buf, used, runtime->log,
+                                          &sink->path) != NGX_OK)
+    {
+        goto done;
     }
 
     rc = NGX_OK;
@@ -1906,11 +1943,9 @@ ngx_http_stat_request_handler(ngx_http_request_t *r)
     ngx_http_stat_loc_conf_t     *slcf;
     ngx_http_stat_sink_t        **sinks;
     ngx_http_stat_sink_t         *sink;
-    ngx_http_stat_definition_t  **stats;
-    ngx_http_stat_runtime_t      *runtime;
-    ngx_array_t                  *matched_sinks, *matched_stats;
+    ngx_http_stat_runtime_t     **stats, *runtime, *local[8];
+    ngx_array_t                   matched_sinks;
     ngx_http_stat_sink_t        **sink_entry;
-    ngx_http_stat_definition_t  **stat_entry;
     ngx_uint_t                    i, j, n;
     time_t                        now;
 
@@ -1932,11 +1967,8 @@ ngx_http_stat_request_handler(ngx_http_request_t *r)
 
     n = slcf->sinks->nelts;
 
-    matched_sinks = ngx_array_create(r->pool, n,
-                                     sizeof(ngx_http_stat_sink_t *));
-    matched_stats = ngx_array_create(r->pool, n,
-                                     sizeof(ngx_http_stat_definition_t *));
-    if (matched_sinks == NULL || matched_stats == NULL)
+    if (ngx_array_init(&matched_sinks, r->pool, n,
+                       sizeof(ngx_http_stat_sink_t *)) != NGX_OK)
     {
         goto failed;
     }
@@ -1959,7 +1991,7 @@ next_level:
             goto process;
         }
 
-        sink_entry = ngx_array_push(matched_sinks);
+        sink_entry = ngx_array_push(&matched_sinks);
         if (sink_entry == NULL) {
             goto failed;
         }
@@ -1968,7 +2000,7 @@ next_level:
     }
 
 #if (NGX_EXPR)
-    if (matched_sinks->nelts == 0) {
+    if (matched_sinks.nelts == 0) {
         do {
             slcf = slcf->parent;
         } while (slcf && slcf->sinks == NULL);
@@ -1981,38 +2013,43 @@ next_level:
 
 process:
 
-    now = ngx_time();
-    sinks = matched_sinks->elts;
-    for (i = 0; i < matched_sinks->nelts; i++) {
-        sink = sinks[i];
-        runtime = ngx_http_stat_get_runtime(smcf, sink->stat, now);
-        if (runtime == NULL || ngx_http_stat_mark_sink(runtime, sink)
-            != NGX_OK)
-        {
+    stats = local;
+    if (matched_sinks.nelts > sizeof(local) / sizeof(local[0])) {
+        stats = ngx_palloc(r->pool,
+                           matched_sinks.nelts * sizeof(*stats));
+        if (stats == NULL) {
             goto failed;
         }
+    }
 
-        stats = matched_stats->elts;
-        for (j = 0; j < matched_stats->nelts; j++) {
-            if (stats[j] == sink->stat) {
+    n = 0;
+    now = ngx_time();
+    sinks = matched_sinks.elts;
+
+    for (i = 0; i < matched_sinks.nelts; i++) {
+        sink = sinks[i];
+        for (j = 0; j < n; j++) {
+            if (stats[j]->definition == sink->stat) {
                 break;
             }
         }
 
-        if (j == matched_stats->nelts) {
-            stat_entry = ngx_array_push(matched_stats);
-            if (stat_entry == NULL) {
+        if (j == n) {
+            runtime = ngx_http_stat_get_runtime(smcf, sink->stat, now);
+            if (runtime == NULL) {
                 goto failed;
             }
 
-            *stat_entry = sink->stat;
+            stats[n++] = runtime;
+        }
+
+        if (ngx_http_stat_mark_sink(stats[j], sink) != NGX_OK) {
+            goto failed;
         }
     }
 
-    stats = matched_stats->elts;
-    for (i = 0; i < matched_stats->nelts; i++) {
-        runtime = ngx_http_stat_get_runtime(smcf, stats[i], now);
-        if (runtime == NULL || ngx_http_stat_update(r, runtime) != NGX_OK) {
+    for (i = 0; i < n; i++) {
+        if (ngx_http_stat_update(r, stats[i]) != NGX_OK) {
             goto failed;
         }
     }
