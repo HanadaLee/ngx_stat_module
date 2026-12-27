@@ -3,6 +3,7 @@
 use strict;
 use warnings;
 use FindBin;
+use JSON::PP qw/ decode_json /;
 
 BEGIN {
     unshift @INC, "$ENV{NGINX_TESTS}/lib" if $ENV{NGINX_TESTS};
@@ -14,7 +15,7 @@ use Test::Nginx;
 use Test::Nginx::Stream qw/ stream /;
 
 
-my $t = Test::Nginx->new()->has(qw/http stream stream_return/)->plan(10);
+my $t = Test::Nginx->new()->has(qw/http stream stream_return/)->plan(14);
 my @modules = grep { $_ } ($ENV{NGX_STAT_TEST_MODULE} || '',
     $ENV{NGX_STAT_TEST_STREAM_MODULE} || '');
 my $load = join '', map { "load_module $_;\n" } @modules;
@@ -31,7 +32,7 @@ http {
     %%TEST_GLOBALS_HTTP%%
 
     access_log off;
-    stat_interval 1s;
+    stat_interval 60s;
     stat_max_buckets 1;
     stat_time_field traffic from type=start;
     stat_time_field traffic to type=end;
@@ -49,7 +50,7 @@ stream {
     %%TEST_GLOBALS_STREAM%%
 
     access_log off;
-    stat_interval 1s;
+    stat_interval 60s;
     stat_max_buckets 1;
     stat_time_field sessions from type=start;
     stat_time_field sessions to type=end;
@@ -76,28 +77,33 @@ like(http_get('/?key=one'), qr/^HTTP\/1\.1 200 /,
      'HTTP first group is served');
 like(http_get('/?key=two'), qr/^HTTP\/1\.1 200 /,
      'HTTP second group is served');
+like(http_get('/?key=one'), qr/^HTTP\/1\.1 200 /,
+     'HTTP kept group continues to be served');
 is(stream('127.0.0.1:' . port(8081))->read(), 'ok',
    'Stream first group is served');
 is(stream('127.0.0.1:' . port(8082))->read(), 'ok',
    'Stream second group is served');
-
-for (1 .. 60) {
-    last if -s $t->testdir() . '/http.log'
-        && -s $t->testdir() . '/stream.log';
-    select undef, undef, undef, 0.1;
-}
-
-ok(-s $t->testdir() . '/http.log',
-   'HTTP stat_max_buckets runtime output is written');
-ok(-s $t->testdir() . '/stream.log',
-   'Stream stat_max_buckets runtime output is written');
+is(stream('127.0.0.1:' . port(8081))->read(), 'ok',
+   'Stream kept group continues to be served');
 
 $t->stop();
 
 my @http = grep { length } split /\n/, $t->read_file('http.log');
 my @stream = grep { length } split /\n/, $t->read_file('stream.log');
+my $err = $t->read_file('error.log');
 
 is(scalar @http, 1, 'HTTP max bucket limit keeps one group');
 is(scalar @stream, 1, 'Stream max bucket limit keeps one group');
-like($http[0], qr/"requests":1/, 'HTTP kept bucket has its metric');
-like($stream[0], qr/"count":1/, 'Stream kept bucket has its metric');
+
+my $http_row = decode_json($http[0]);
+my $stream_row = decode_json($stream[0]);
+
+is($http_row->{key}, 'one', 'HTTP kept bucket matches first group');
+is($http_row->{requests}, 2, 'HTTP kept bucket accumulates repeated requests');
+is($stream_row->{key}, '' . port(8081),
+   'Stream kept bucket matches first group');
+is($stream_row->{count}, 2, 'Stream kept bucket accumulates repeated sessions');
+like($err, qr/stat_max_buckets reached for "traffic"/,
+     'HTTP stat_max_buckets warning is logged');
+like($err, qr/stat_max_buckets reached for "sessions"/,
+     'Stream stat_max_buckets warning is logged');
