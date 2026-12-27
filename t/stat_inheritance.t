@@ -164,8 +164,7 @@ stream {
 EOF
 
 my ($http_fields, $stream_fields, $servers) = ('', '', '');
-# Each independent sink has its own file and group. Reusing both would flush
-# the same group once per configured sink into the same file.
+# Use independent files and groups to distinguish sink selections.
 for my $name (qw/parent server child nested_child shared before after leaf
     off_child unused/)
 {

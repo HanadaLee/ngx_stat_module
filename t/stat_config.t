@@ -13,7 +13,7 @@ use Test::More;
 use Test::Nginx;
 
 
-my $t = Test::Nginx->new()->has(qw/http stream/)->plan(91);
+my $t = Test::Nginx->new()->has(qw/http stream/)->plan(95);
 my @modules = grep { $_ } ($ENV{NGX_STAT_TEST_MODULE} || '',
     $ENV{NGX_STAT_TEST_STREAM_MODULE} || '');
 my $load = join '', map { "load_module $_;\n" } @modules;
@@ -107,6 +107,14 @@ check_config('stream', <<'EOF', undef, 'Stream forward stat reference');
 stat_log %%TESTDIR%%/forward.log forward;
 stat_metric_field forward sessions 1;
 EOF
+check_config('http', 'stat_max_buckets 10;', undef,
+    'HTTP stat_max_buckets is accepted');
+check_config('stream', 'stat_max_buckets 10;', undef,
+    'Stream stat_max_buckets is accepted');
+check_config('http', 'stat_max_buckets -1;',
+    qr/"stat_max_buckets" directive invalid number/,
+    'negative stat_max_buckets is rejected');
+
 check_config('http', <<'EOF', undef, 'valid timezone forms');
 stat_time_field local_time value timezone=local type=start;
 stat_time_field gmt_time value timezone=gmt type=start;

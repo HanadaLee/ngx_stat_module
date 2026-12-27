@@ -48,11 +48,19 @@ complex value and adds a strict signed 64-bit integer when the value is valid;
 invalid values leave that metric unchanged while preserving the bucket.
 Field names are unique across all three field types in one statistic.
 
-Set the worker window with `stat_interval`; the default is `60s`:
+The worker window (`stat_interval`) must be positive and fit in a signed
+`ngx_int_t` after conversion to milliseconds. The default is `60s`.
 
 ```nginx
 stat_interval 60s;
 ```
+
+In the HTTP or Stream main context, `stat_max_buckets 10000;` limits each
+statistic to 10,000 distinct groups per worker per window. The default of
+`0` allows unlimited groups. At the limit, existing groups keep accumulating.
+The worker ignores new groups and logs one warning per statistic per window.
+
+Each statistic writes once per distinct output path and format per window.
 
 `stat_log` is the request admission and output sink. It is valid in `http`,
 `server`, and `location` contexts for HTTP, and in `stream` and `server`

@@ -31,25 +31,25 @@ typedef struct ngx_http_stat_bucket_s  ngx_http_stat_bucket_t;
 
 
 typedef struct {
-    ngx_str_t                        name;
-    ngx_str_t                        format;
-    ngx_uint_t                       type;
-    ngx_uint_t                       timezone;
-    ngx_int_t                        timezone_offset;
-    ngx_flag_t                       quote;
+    ngx_str_t                         name;
+    ngx_str_t                         format;
+    ngx_uint_t                        type;
+    ngx_uint_t                        timezone;
+    ngx_int_t                         timezone_offset;
+    ngx_flag_t                        quote;
 } ngx_http_stat_time_field_t;
 
 
 typedef struct {
-    ngx_str_t                        name;
-    ngx_http_complex_value_t         value;
-    ngx_flag_t                       quote;
+    ngx_str_t                         name;
+    ngx_http_complex_value_t          value;
+    ngx_flag_t                        quote;
 } ngx_http_stat_group_field_t;
 
 
 typedef struct {
-    ngx_str_t                        name;
-    ngx_http_complex_value_t         value;
+    ngx_str_t                         name;
+    ngx_http_complex_value_t          value;
 } ngx_http_stat_metric_field_t;
 
 
@@ -88,10 +88,12 @@ typedef struct {
     time_t                            window_start;
     time_t                            window_end;
     time_t                            interval;
+    ngx_int_t                         max_buckets;
     ngx_rbtree_t                      buckets;
     ngx_rbtree_node_t                 sentinel;
     ngx_http_stat_bucket_t           *bucket_list;
     ngx_uint_t                        bucket_count;
+    ngx_flag_t                        limit_warned;
     ngx_event_t                       timer;
     ngx_pool_t                       *pool;
     ngx_array_t                      *active_sinks;
@@ -102,6 +104,7 @@ typedef struct {
 typedef struct {
     ngx_log_t                        *log;
     time_t                            interval;
+    ngx_int_t                         max_buckets;
     ngx_array_t                      *definitions;
     ngx_array_t                      *all_sinks;
     ngx_array_t                      *runtimes;
@@ -111,7 +114,7 @@ typedef struct {
 typedef struct ngx_http_stat_loc_conf_s {
     ngx_array_t                      *sinks;
 #if (NGX_EXPR)
-    struct ngx_http_stat_loc_conf_s   *parent;
+    struct ngx_http_stat_loc_conf_s  *parent;
 #endif
 } ngx_http_stat_loc_conf_t;
 
@@ -159,8 +162,9 @@ static ngx_int_t ngx_http_stat_reset_runtime(
     ngx_http_stat_runtime_t *runtime);
 static ngx_int_t ngx_http_stat_update(ngx_http_request_t *r,
     ngx_http_stat_runtime_t *runtime);
-static ngx_http_stat_bucket_t *ngx_http_stat_get_bucket(
-    ngx_http_stat_runtime_t *runtime, ngx_array_t *values, ngx_pool_t *pool);
+static ngx_int_t ngx_http_stat_get_bucket(
+    ngx_http_stat_runtime_t *runtime, ngx_array_t *values, ngx_pool_t *pool,
+    ngx_http_stat_bucket_t **result);
 static void ngx_http_stat_rbtree_insert_value(ngx_rbtree_node_t *temp,
     ngx_rbtree_node_t *node, ngx_rbtree_node_t *sentinel);
 static ngx_int_t ngx_http_stat_mark_sink(ngx_http_stat_runtime_t *runtime,
@@ -215,6 +219,13 @@ static ngx_command_t  ngx_http_stat_commands[] = {
       ngx_conf_set_sec_slot,
       NGX_HTTP_MAIN_CONF_OFFSET,
       offsetof(ngx_http_stat_main_conf_t, interval),
+      NULL },
+
+    { ngx_string("stat_max_buckets"),
+      NGX_HTTP_MAIN_CONF|NGX_CONF_TAKE1,
+      ngx_conf_set_num_slot,
+      NGX_HTTP_MAIN_CONF_OFFSET,
+      offsetof(ngx_http_stat_main_conf_t, max_buckets),
       NULL },
 
       ngx_null_command
@@ -281,8 +292,9 @@ ngx_http_stat_create_main_conf(ngx_conf_t *cf)
         return NULL;
     }
 
-    smcf->log = cf->log;
+    smcf->log = &cf->cycle->new_log;
     smcf->interval = NGX_CONF_UNSET;
+    smcf->max_buckets = NGX_CONF_UNSET;
 
     return smcf;
 }
@@ -437,15 +449,16 @@ ngx_http_stat_compile_value(ngx_conf_t *cf, ngx_str_t *value,
 static char *
 ngx_http_stat_time_field(ngx_conf_t *cf, ngx_command_t *cmd, void *conf)
 {
-    ngx_http_stat_main_conf_t  *smcf = conf;
-    ngx_http_stat_definition_t *def;
-    ngx_http_stat_time_field_t *field, *fields;
-    ngx_str_t                  *value;
-    ngx_str_t                   option;
-    ngx_uint_t                  i, j, type, type_seen, format_seen;
-    ngx_uint_t                  timezone, timezone_seen, quote_seen;
-    ngx_int_t                   offset;
-    ngx_str_t                   default_format, format;
+    ngx_http_stat_main_conf_t *smcf = conf;
+
+    ngx_int_t                    offset;
+    ngx_str_t                   *value;
+    ngx_str_t                    option;
+    ngx_str_t                    default_format, format;
+    ngx_uint_t                   i, j, type, type_seen, format_seen;
+    ngx_uint_t                   timezone, timezone_seen, quote_seen;
+    ngx_http_stat_definition_t  *def;
+    ngx_http_stat_time_field_t  *field, *fields;
 
     value = cf->args->elts;
     type_seen = 0;
@@ -843,10 +856,13 @@ ngx_http_stat_log(ngx_conf_t *cf, ngx_command_t *cmd, void *conf)
 static char *
 ngx_http_stat_init_main_conf(ngx_conf_t *cf, void *conf)
 {
-    ngx_http_stat_main_conf_t  *smcf = conf;
-    ngx_http_stat_sink_t       **sinks;
-    ngx_http_stat_sink_t        *sink;
-    ngx_uint_t                   i;
+    ngx_http_stat_main_conf_t *smcf = conf;
+
+    ngx_uint_t              i;
+    ngx_http_stat_sink_t  **sinks;
+    ngx_http_stat_sink_t   *sink;
+
+    ngx_conf_init_value(smcf->max_buckets, 0);
 
     ngx_conf_init_value(smcf->interval, 60);
     if (smcf->interval <= 0) {
@@ -855,7 +871,8 @@ ngx_http_stat_init_main_conf(ngx_conf_t *cf, void *conf)
         return NGX_CONF_ERROR;
     }
 
-    if (smcf->interval > NGX_MAX_TIME_T_VALUE / 1000) {
+    /* Timer differences must fit in signed ngx_int_t milliseconds. */
+    if (smcf->interval > (time_t) (NGX_MAX_INT_T_VALUE / 1000)) {
         ngx_conf_log_error(NGX_LOG_EMERG, cf, 0,
                            "stat_interval is too large");
         return NGX_CONF_ERROR;
@@ -1021,6 +1038,8 @@ ngx_http_stat_init_process(ngx_cycle_t *cycle)
         return NGX_OK;
     }
 
+    smcf->log = cycle->log;
+
     smcf->runtimes = ngx_array_create(cycle->pool, 2,
                                       sizeof(ngx_http_stat_runtime_t *));
     if (smcf->runtimes == NULL) {
@@ -1094,10 +1113,10 @@ static ngx_http_stat_runtime_t *
 ngx_http_stat_get_runtime(ngx_http_stat_main_conf_t *smcf,
     ngx_http_stat_definition_t *def, time_t now)
 {
-    ngx_http_stat_runtime_t  **runtimes;
-    ngx_http_stat_runtime_t   *runtime;
     ngx_uint_t                 i;
     ngx_msec_t                 delay;
+    ngx_http_stat_runtime_t  **runtimes;
+    ngx_http_stat_runtime_t   *runtime;
 
     runtimes = smcf->runtimes ? smcf->runtimes->elts : NULL;
     for (i = 0; runtimes && i < smcf->runtimes->nelts; i++) {
@@ -1145,6 +1164,7 @@ ngx_http_stat_get_runtime(ngx_http_stat_main_conf_t *smcf,
     runtime->active = 1;
     runtime->window_start = now;
     runtime->interval = smcf->interval;
+    runtime->max_buckets = smcf->max_buckets;
     runtime->window_end = now + runtime->interval;
     runtime->log = smcf->log;
     runtime->pool = ngx_create_pool(4096, smcf->log);
@@ -1253,6 +1273,7 @@ ngx_http_stat_reset_runtime(ngx_http_stat_runtime_t *runtime)
     runtime->pool = ngx_create_pool(4096, runtime->log);
     runtime->bucket_list = NULL;
     runtime->bucket_count = 0;
+    runtime->limit_warned = 0;
     if (runtime->pool == NULL) {
         runtime->active = 0;
         runtime->active_sinks = NULL;
@@ -1288,7 +1309,13 @@ ngx_http_stat_mark_sink(ngx_http_stat_runtime_t *runtime,
 
     sinks = runtime->active_sinks->elts;
     for (i = 0; i < runtime->active_sinks->nelts; i++) {
-        if (sinks[i] == sink) {
+        if (sinks[i] == sink
+            || (sinks[i]->format == sink->format
+                && sinks[i]->path.len == sink->path.len
+                && ngx_memcmp(sinks[i]->path.data, sink->path.data,
+                              sink->path.len)
+                   == 0))
+        {
             return NGX_OK;
         }
     }
@@ -1307,15 +1334,14 @@ static ngx_int_t
 ngx_http_stat_update(ngx_http_request_t *r,
     ngx_http_stat_runtime_t *runtime)
 {
+    int64_t                       number;
+    ngx_str_t                     *values, value;
+    ngx_uint_t                     i;
+    ngx_array_t                    values_array;
+    ngx_http_stat_bucket_t        *bucket;
     ngx_http_stat_definition_t    *def;
     ngx_http_stat_group_field_t   *groups;
     ngx_http_stat_metric_field_t  *metrics;
-    ngx_http_stat_bucket_t        *bucket;
-    ngx_array_t                    values_array;
-    ngx_str_t                     *values;
-    ngx_str_t                      value;
-    int64_t                        number;
-    ngx_uint_t                     i;
 
     def = runtime->definition;
     if (ngx_array_init(&values_array, r->pool,
@@ -1335,9 +1361,15 @@ ngx_http_stat_update(ngx_http_request_t *r,
         }
     }
 
-    bucket = ngx_http_stat_get_bucket(runtime, &values_array, r->pool);
-    if (bucket == NULL) {
+    if (ngx_http_stat_get_bucket(runtime, &values_array,
+                                 r->pool, &bucket)
+        != NGX_OK)
+    {
         return NGX_ERROR;
+    }
+
+    if (bucket == NULL) {
+        return NGX_OK;
     }
 
     metrics = def->metric_fields->elts;
@@ -1356,31 +1388,31 @@ ngx_http_stat_update(ngx_http_request_t *r,
 }
 
 
-static ngx_http_stat_bucket_t *
+static ngx_int_t
 ngx_http_stat_get_bucket(ngx_http_stat_runtime_t *runtime, ngx_array_t *values,
-    ngx_pool_t *pool)
+    ngx_pool_t *pool, ngx_http_stat_bucket_t **result)
 {
-    ngx_http_stat_bucket_t     *bucket;
-    ngx_http_stat_definition_t *def;
-    ngx_rbtree_node_t          *node, *sentinel;
-    ngx_str_t                  *group_values;
-    ngx_str_t                  *stored_values;
-    u_char                     *key, *p;
-    size_t                      key_len;
-    ngx_uint_t                  hash, i;
-    ngx_int_t                   rc;
+    u_char                      *key, *p;
+    size_t                       key_len;
+    ngx_str_t                   *group_values;
+    ngx_str_t                   *stored_values;
+    ngx_int_t                    rc;
+    ngx_uint_t                   hash, i;
+    ngx_rbtree_node_t           *node, *sentinel;
+    ngx_http_stat_bucket_t      *bucket;
+    ngx_http_stat_definition_t  *def;
 
     def = runtime->definition;
     group_values = values->elts;
     key_len = 0;
     for (i = 0; i < values->nelts; i++) {
         if (key_len > NGX_MAX_SIZE_T_VALUE - NGX_INT_T_LEN - 1) {
-            return NULL;
+            return NGX_ERROR;
         }
 
         key_len += NGX_INT_T_LEN + 1;
         if (group_values[i].len > NGX_MAX_SIZE_T_VALUE - key_len) {
-            return NULL;
+            return NGX_ERROR;
         }
 
         key_len += group_values[i].len;
@@ -1388,7 +1420,7 @@ ngx_http_stat_get_bucket(ngx_http_stat_runtime_t *runtime, ngx_array_t *values,
 
     key = ngx_pnalloc(pool, key_len + 1);
     if (key == NULL) {
-        return NULL;
+        return NGX_ERROR;
     }
 
     p = key;
@@ -1419,20 +1451,35 @@ ngx_http_stat_get_bucket(ngx_http_stat_runtime_t *runtime, ngx_array_t *values,
         bucket = (ngx_http_stat_bucket_t *) node;
         rc = ngx_memn2cmp(key, bucket->key.data, key_len, bucket->key.len);
         if (rc == 0) {
-            return bucket;
+            *result = bucket;
+            return NGX_OK;
         }
 
         node = (rc < 0) ? node->left : node->right;
     }
 
+    if (runtime->max_buckets
+        && runtime->bucket_count >= (ngx_uint_t) runtime->max_buckets)
+    {
+        if (!runtime->limit_warned) {
+            runtime->limit_warned = 1;
+            ngx_log_error(NGX_LOG_WARN, runtime->log, 0,
+                          "stat_max_buckets reached for \"%V\", "
+                          "ignoring new groups in this window", &def->name);
+        }
+
+        *result = NULL;
+        return NGX_OK;
+    }
+
     bucket = ngx_pcalloc(runtime->pool, sizeof(ngx_http_stat_bucket_t));
     if (bucket == NULL) {
-        return NULL;
+        return NGX_ERROR;
     }
 
     bucket->key.data = ngx_pnalloc(runtime->pool, key_len + 1);
     if (bucket->key.data == NULL) {
-        return NULL;
+        return NGX_ERROR;
     }
 
     ngx_memcpy(bucket->key.data, key, key_len + 1);
@@ -1441,13 +1488,13 @@ ngx_http_stat_get_bucket(ngx_http_stat_runtime_t *runtime, ngx_array_t *values,
     bucket->group_values = ngx_array_create(runtime->pool, values->nelts,
                                             sizeof(ngx_str_t));
     if (bucket->group_values == NULL) {
-        return NULL;
+        return NGX_ERROR;
     }
 
     for (i = 0; i < values->nelts; i++) {
         stored_values = ngx_array_push(bucket->group_values);
         if (stored_values == NULL) {
-            return NULL;
+            return NGX_ERROR;
         }
 
         /* Keep the window's copy, not the request buffer. */
@@ -1460,7 +1507,7 @@ ngx_http_stat_get_bucket(ngx_http_stat_runtime_t *runtime, ngx_array_t *values,
                                       sizeof(int64_t)
                                       * def->metric_fields->nelts);
         if (bucket->metrics == NULL) {
-            return NULL;
+            return NGX_ERROR;
         }
     }
 
@@ -1469,7 +1516,8 @@ ngx_http_stat_get_bucket(ngx_http_stat_runtime_t *runtime, ngx_array_t *values,
     runtime->bucket_list = bucket;
     runtime->bucket_count++;
 
-    return bucket;
+    *result = bucket;
+    return NGX_OK;
 }
 
 
@@ -1533,12 +1581,12 @@ static ngx_int_t
 ngx_http_stat_format_time(time_t value, ngx_http_stat_time_field_t *field,
     u_char *buf, size_t size, ngx_str_t *output)
 {
-    struct tm   tm;
-    time_t      adjusted;
-    char        format[2048];
-    u_char      *p, *last;
-    size_t      i, n;
-    ngx_int_t   offset;
+    char       format[2048];
+    time_t     adjusted;
+    u_char     *p, *last;
+    size_t     i, n;
+    ngx_int_t  offset;
+    struct tm  tm;
 
     adjusted = value;
     p = (u_char *) format;
